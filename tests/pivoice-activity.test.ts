@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PiVoiceActivityCoordinator } from "../src/pivoice/activity-coordinator.js";
+import { PiVoiceActivityCoordinator, startBackoffMs } from "../src/pivoice/activity-coordinator.js";
 import type { PiVoiceTelemetry } from "../src/pivoice/telemetry.js";
 
 function telemetry(classification: PiVoiceTelemetry["classification"]): PiVoiceTelemetry {
@@ -80,4 +80,39 @@ test("session opened after capture loss is immediately closed", async () => {
     "http://pivoice:3106/api/v1/activity/session/start",
     "http://pivoice:3106/api/v1/activity/session/stop"
   ]);
+});
+
+test("start backs off exponentially and honours Retry-After on 429", async () => {
+  const calls: string[] = [];
+  let status = 429;
+  let retryAfter: string | null = "60";
+  const coordinator = new PiVoiceActivityCoordinator({
+    baseUrl: "http://pivoice:3106",
+    idleCloseSeconds: 0,
+    fetchFn: async (url) => {
+      calls.push(String(url));
+      const headers = retryAfter ? { "retry-after": retryAfter } : undefined;
+      return new Response(JSON.stringify({ error: { code: "internal", message: "busy" } }), { status, headers });
+    }
+  });
+  coordinator.observe(telemetry("speech"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls.length, 1);
+  const first = coordinator.getState();
+  assert.equal(first.session, "error");
+  assert.match(first.lastError ?? "", /HTTP 429/);
+  assert.ok(first.nextAttemptAt, "a retry is scheduled");
+  // Telemetry keeps arriving, but no new start is sent before the Retry-After has passed.
+  coordinator.observe(telemetry("speech"));
+  coordinator.observe(telemetry("speech"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls.length, 1);
+  status = 503;
+  retryAfter = null;
+  assert.equal(startBackoffMs(1), 5_000);
+  assert.equal(startBackoffMs(2), 10_000);
+  assert.equal(startBackoffMs(3), 20_000);
+  assert.equal(startBackoffMs(20), 300_000, "capped");
+  assert.equal(startBackoffMs(1, 60_000), 60_000, "Retry-After wins when longer");
+  coordinator.close();
 });
