@@ -112,3 +112,18 @@ This project is an integral component of the [Pi Production Ecosystem](file:///d
 > [!IMPORTANT]
 > Any changes to this repository's architectural role, API routes, communication protocols, exposed ports, dependencies, or runtime status **must be documented in the central `piecosystem` coordination repository** (`docs/projects-catalog.md` and `docs/inter-service-matrix.md`).
 > Always verify cross-system health with `pnpm run status` in `D:\piecosystem`.
+
+## Timing log and music events
+
+**Timing log** (`src/timing-log.ts`, off by default; `PIGATEWAY_TIMING_LOG=1` starts it on). While on, pigateway writes a `timing {...}` line per event and keeps the last 1000 records (rate cap 10 per second; skipped ones are counted in `dropped`). It switches itself off after the TTL (1-1440 min, default 240). No record holds transcript text, only lengths and an 8-hex sha1 (`textHash`).
+
+Stages: `transcript_in` (every transcript pushed or pulled from the auditor: `via`, `auditorSeq`, the raw `wallStart`/`wallEnd` strings, `receivedAt`, `accepted`, `rejectReason`, `gatewaySeq`), `transcript_out` (published to the bus: `gatewaySeq`, `auditorSeq`, `publishedAt`, `subscribers`), `auditor_sse` (open and close of each pull connection with `lifetimeMs`, `bytes`, `events` and `reason`; the close is always an info line too), and `sound_music`.
+
+- `GET /api/v1/logging`, `PUT /api/v1/logging` `{ "timing": true, "ttlMinutes": 240 }`, `GET /api/v1/logging/timing?since=<ms>&limit=<n>`.
+- `GET /api/v1/logging/chain` and `PUT /api/v1/logging/chain` do the same for pigateway, pivoice and pitube together. The apps are reached with `PIGATEWAY_PIVOICE_API_URL`/`TOKEN` and `PIGATEWAY_PITUBE_API_URL`/`TOKEN`. An app that is down is answered as `{"error": ...}`.
+- CLI: `pigateway logging status|on [--ttl <min>]|off|timing [--since <ms>]`, `pigateway logging chain status|on|off`.
+
+**Transcript field.** Each transcript on the bus carries `auditorSeq` (the auditor's own sequence number, or `null`). It is additive; the bus id (`<epoch>:<seq>`) is unchanged.
+
+**Music events.** pivoice's music label (`classification` = `music`) becomes `sound.music` events on `/api/v1/events` (`types=sound.music`): `{ "state": "start" | "end", "at": <pivoice capture ms>, "confidence": <0..1 or null> }`. A new label must hold for `PIGATEWAY_SOUND_MUSIC_DEBOUNCE_MS` (default 1500) before it is sent; that drops flicker only. The minimum length before a music caption is sent is in pitube. The detector is a spectral heuristic, not a trained model. A silent or stale pivoice counts as "not music", so an open passage ends.
+

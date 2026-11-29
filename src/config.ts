@@ -104,6 +104,10 @@ export interface AppConfig {
   radioRelayPublicUrl?: string | undefined;
   pivoiceIdleCloseSeconds: number;
   pivoiceStartWhen: "speech" | "speech_or_music";
+  /** Flicker guard for pivoice's music label before it is sent as sound.music (PIGATEWAY_SOUND_MUSIC_DEBOUNCE_MS, default 1500). */
+  soundMusicDebounceMs: number;
+  /** Startup state of the timing log (PIGATEWAY_TIMING_LOG=1; default off). */
+  timingLog: boolean;
   /**
    * How transcripts reach the gateway (PIGATEWAY_TRANSCRIPT_DELIVERY):
    * "sse" = the gateway follows the live session's SSE on the Auditor (needs PIGATEWAY_AUDITOR_URL),
@@ -401,6 +405,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     radioRelayPublicUrl,
     pivoiceIdleCloseSeconds: validInteger(env.PIGATEWAY_PIVOICE_IDLE_CLOSE_SECONDS, 15, 0, 3600, "PIGATEWAY_PIVOICE_IDLE_CLOSE_SECONDS"),
     pivoiceStartWhen: activityTrigger(env.PIGATEWAY_PIVOICE_START_WHEN),
+    soundMusicDebounceMs: validInteger(env.PIGATEWAY_SOUND_MUSIC_DEBOUNCE_MS, 1500, 0, 60000, "PIGATEWAY_SOUND_MUSIC_DEBOUNCE_MS"),
+    timingLog: /^(1|true|yes)$/i.test(env.PIGATEWAY_TIMING_LOG ?? ""),
     transcriptDelivery: transcriptDelivery(env.PIGATEWAY_TRANSCRIPT_DELIVERY),
     auditorUrl: urlWithScheme(env.PIGATEWAY_AUDITOR_URL, "PIGATEWAY_AUDITOR_URL", ["http:", "https:"]),
     auditorApiKey: env.PIGATEWAY_AUDITOR_API_KEY?.trim() || undefined,

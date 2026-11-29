@@ -18,7 +18,7 @@ test("hub normalises auditor transcripts to epoch-ms audio times and numbers the
   assert.equal(result.accepted.length, 1);
   assert.deepEqual(result.accepted[0], {
     epoch: "e1", seq: 1, session: "s1", language: "fi", text: "Herra olkoon",
-    startedAt: Date.parse("2026-10-28T16:00:00.000Z"), endedAt: Date.parse("2026-10-28T16:00:02.500Z"), source: "auditor"
+    startedAt: Date.parse("2026-10-28T16:00:00.000Z"), endedAt: Date.parse("2026-10-28T16:00:02.500Z"), source: "auditor", auditorSeq: 1
   });
 });
 
