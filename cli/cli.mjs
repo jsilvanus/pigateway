@@ -130,9 +130,35 @@ export function commandHelp(spec, entry) {
   return lines.join("\n");
 }
 
+/**
+ * Short forms of the timing-log commands:
+ *   logging status | on [--ttl <min>] | off | timing [--since <ms>] [--limit <n>]
+ *   logging chain status | on [--ttl <min>] | off   (pigateway, pivoice and pitube together)
+ * Returns the generated command and flags, or null when argv is not a short form.
+ */
+export function shortcut(argv) {
+  const [a, b, ...rest] = argv;
+  if (a !== "logging") return null;
+  const ttl = (list) => {
+    const i = list.indexOf("--ttl");
+    return i >= 0 ? ["--ttlMinutes", list[i + 1] ?? ""] : [];
+  };
+  if (b === undefined || b === "status") return ["logging-get"];
+  if (b === "on") return ["logging-set", "--timing", "true", ...ttl(rest)];
+  if (b === "off") return ["logging-set", "--timing", "false"];
+  if (b === "timing") return ["logging-timing", ...rest];
+  if (b === "chain") {
+    const c = rest[0];
+    if (c === undefined || c === "status") return ["logging-chain-get"];
+    if (c === "on") return ["logging-chain-set", "--timing", "true", ...ttl(rest.slice(1))];
+    if (c === "off") return ["logging-chain-set", "--timing", "false"];
+  }
+  return null;
+}
+
 export async function run(argv, env, spec, { fetchImpl = fetch, out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(s) } = {}) {
   const entries = operations(spec);
-  const [command, ...rest] = argv;
+  const [command, ...rest] = shortcut(argv) ?? argv;
   if (!command || command === "help" || command === "--help") {
     const target = command === "help" ? entries.find((e) => e.command === rest[0]) : undefined;
     out((target ? commandHelp(spec, target) : helpText(spec, entries)) + "\n");

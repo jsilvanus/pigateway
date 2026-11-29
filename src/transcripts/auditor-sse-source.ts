@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { TranscriptHub } from "./transcript-hub.js";
+import type { TimingLog } from "../timing-log.js";
 
 export interface AuditorSseSourceOptions {
   baseUrl?: string | undefined;
@@ -11,6 +12,8 @@ export interface AuditorSseSourceOptions {
   idleTimeoutMs?: number;
   minBackoffMs?: number;
   maxBackoffMs?: number;
+  /** Timing log: auditor_sse open and close records (the close is also an info line, timing on or off). */
+  timing?: TimingLog;
 }
 
 /**
@@ -62,6 +65,10 @@ export class AuditorSseSource {
     let backoff = minBackoff;
     let lastEventId: string | null = null;
     while (!signal.aborted) {
+      // Lifetime of one connection: opened when the stream answers, closed with the reason it ended.
+      let openedAt: number | null = null;
+      let bytes = 0;
+      let events = 0;
       const connection = new AbortController();
       const abortConnection = () => connection.abort();
       signal.addEventListener("abort", abortConnection, { once: true });
@@ -85,6 +92,8 @@ export class AuditorSseSource {
         if (!response.ok || !response.body) throw new Error(`Auditor events failed (HTTP ${response.status})`);
         this.#stats.connected = true;
         this.#stats.lastError = null;
+        openedAt = Date.now();
+        this.#options.timing?.record("auditor_sse", { event: "open", session, at: openedAt });
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let pending = "";
@@ -95,6 +104,7 @@ export class AuditorSseSource {
           const { value, done } = await reader.read();
           if (done) break;
           armIdle();
+          bytes += value.byteLength;
           pending += decoder.decode(value, { stream: true });
           let newline: number;
           while ((newline = pending.indexOf("\n")) >= 0) {
@@ -103,7 +113,8 @@ export class AuditorSseSource {
             if (line === "") {
               if (data.length > 0 && eventName === "transcript") {
                 try {
-                  this.#options.hub.ingest(session, [JSON.parse(data.join("\n"))]);
+                  this.#options.hub.ingest(session, [JSON.parse(data.join("\n"))], "sse");
+                  events++;
                   this.#stats.lastEventAt = new Date().toISOString();
                   backoff = minBackoff;
                 } catch {
@@ -128,6 +139,13 @@ export class AuditorSseSource {
         clearTimeout(idleTimer);
         signal.removeEventListener("abort", abortConnection);
         this.#stats.connected = false;
+        if (openedAt !== null) {
+          const at = Date.now();
+          const lifetimeMs = at - openedAt;
+          const reason = signal.aborted ? "stopped" : this.#stats.lastError ?? "ended";
+          this.#options.logger?.info({ session, lifetimeMs, bytes, events, reason }, "auditor SSE closed");
+          this.#options.timing?.record("auditor_sse", { event: "close", session, at, lifetimeMs, bytes, events, reason });
+        }
       }
       if (signal.aborted) return;
       this.#stats.reconnects++;

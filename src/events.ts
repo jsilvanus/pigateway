@@ -92,7 +92,15 @@ export interface PerceptionEventPayload {
   timestamp?: string | undefined;
 }
 
+export interface SoundMusicEventPayload {
+  state: "start" | "end";
+  /** pivoice capture clock, epoch ms, when the label changed. */
+  at: number;
+  confidence: number | null;
+}
+
 export type GatewayEvent =
+  | { type: "sound.music"; data: SoundMusicEventPayload }
   | { type: "camera"; data: CameraEventPayload }
   | { type: "freed"; data: FreedTelemetry }
   | { type: "atem"; data: unknown }

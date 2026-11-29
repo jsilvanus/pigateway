@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { textHash, type TimingLog } from "../timing-log.js";
 
 /** A final transcript as served on the gateway bus. See pitube/CONTRACT.md. */
 export interface TranscriptEvent {
@@ -11,7 +12,11 @@ export interface TranscriptEvent {
   startedAt: number;
   endedAt: number;
   source: "auditor";
+  /** The auditor's own sequence number for this transcript (null when it sent none). */
+  auditorSeq: number | null;
 }
+
+export type TranscriptVia = "push" | "sse";
 
 /** The shape liturgos-auditor uses for a transcript (SSE `transcript` data, push `events[]`). */
 export interface AuditorTranscript {
@@ -50,6 +55,8 @@ export interface TranscriptHubOptions {
   now?: () => number;
   epoch?: string;
   onTranscript?: (event: TranscriptEvent) => void;
+  /** Timing log: one transcript_in record per received transcript (text is never logged). */
+  timing?: TimingLog;
 }
 
 /**
@@ -65,6 +72,7 @@ export class TranscriptHub {
   readonly #seen = new Set<string>();
   readonly #seenOrder: string[] = [];
   readonly #seqBySource = new Map<string, number>();
+  readonly #timing: TimingLog | undefined;
   #seq = 0;
   #stats = { accepted: 0, duplicates: 0, rejected: 0, lastAcceptedAt: null as string | null };
 
@@ -73,6 +81,7 @@ export class TranscriptHub {
     this.#now = options.now ?? Date.now;
     this.epoch = options.epoch ?? randomBytes(4).toString("hex");
     this.#onTranscript = options.onTranscript;
+    this.#timing = options.timing;
   }
 
   status() {
@@ -80,25 +89,42 @@ export class TranscriptHub {
   }
 
   /** Normalise and store a batch from one STT session. Invalid entries are reported, never thrown. */
-  ingest(session: string, events: unknown[]): IngestResult {
+  ingest(session: string, events: unknown[], via: TranscriptVia = "push"): IngestResult {
     const result: IngestResult = { accepted: [], duplicates: 0, rejected: [] };
     const nowMs = this.#now();
     events.forEach((raw, index) => {
+      const wire = (raw && typeof raw === "object" ? raw : {}) as AuditorTranscript;
+      const sequence = Number(wire.sequence);
+      const auditorSeq = Number.isFinite(sequence) && sequence > 0 ? sequence : null;
+      const trace = (fields: Record<string, unknown>) =>
+        this.#timing?.record("transcript_in", {
+          via,
+          session,
+          auditorSeq,
+          wallStart: wire.wall_start === undefined ? null : String(wire.wall_start),
+          wallEnd: wire.wall_end === undefined ? null : String(wire.wall_end),
+          receivedAt: nowMs,
+          textLength: typeof wire.text === "string" ? wire.text.length : 0,
+          textHash: typeof wire.text === "string" && wire.text.trim() ? textHash(wire.text.trim()) : null,
+          ...fields,
+        });
       const checked = this.#normalise(raw as AuditorTranscript, nowMs);
       if (typeof checked === "string") {
         result.rejected.push({ index, reason: checked });
         this.#stats.rejected++;
+        trace({ accepted: false, rejectReason: checked });
         return;
       }
-      const sequence = Number((raw as AuditorTranscript).sequence);
-      const dedupeKey = Number.isFinite(sequence) && sequence > 0 ? `${session}#${sequence}` : null;
+      const dedupeKey = auditorSeq !== null ? `${session}#${auditorSeq}` : null;
       if (dedupeKey && this.#seen.has(dedupeKey)) {
         result.duplicates++;
         this.#stats.duplicates++;
+        trace({ accepted: false, rejectReason: "duplicate" });
         return;
       }
       if (dedupeKey) this.#remember(dedupeKey);
-      const event: TranscriptEvent = { epoch: this.epoch, seq: ++this.#seq, session, ...checked, source: "auditor" };
+      const event: TranscriptEvent = { epoch: this.epoch, seq: ++this.#seq, session, ...checked, auditorSeq, source: "auditor" };
+      trace({ accepted: true, gatewaySeq: event.seq, epoch: this.epoch, startedAt: checked.startedAt, endedAt: checked.endedAt });
       if (dedupeKey) this.#seqBySource.set(dedupeKey, event.seq);
       this.#ring.push(event);
       if (this.#ring.length > this.#capacity) this.#ring.splice(0, this.#ring.length - this.#capacity);

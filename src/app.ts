@@ -48,6 +48,9 @@ import { registerDesignerRoutes } from "./designer/designer-routes.js";
 import { RadioRelayClient } from "./radio-relay/radio-relay-client.js";
 import { AuditorSseSource } from "./transcripts/auditor-sse-source.js";
 import { TranscriptHub, transcriptId } from "./transcripts/transcript-hub.js";
+import { TimingLog } from "./timing-log.js";
+import { registerLoggingRoutes } from "./logging/logging-routes.js";
+import { SoundMusicTracker } from "./pivoice/music-tracker.js";
 import { parseTranslationId, TranslationHub, translationId } from "./transcripts/translation-hub.js";
 import { EcosystemTracker } from "./ecosystem/ecosystem-tracker.js";
 import { ActionRegistry } from "./actions/action-registry.js";
@@ -138,16 +141,32 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
 
   const eventBroker = new GatewayEventBroker();
   (app as unknown as { eventBroker: GatewayEventBroker }).eventBroker = eventBroker;
+  const timing = new TimingLog({ app: "pigateway", enabled: config.timingLog, write: (line) => app.log.info(line) });
   const transcripts = new TranscriptHub({
     capacity: config.transcriptBuffer,
-    onTranscript: (event) => eventBroker.emit({ type: "transcript", data: event })
+    timing,
+    onTranscript: (event) => {
+      eventBroker.emit({ type: "transcript", data: event });
+      timing.record("transcript_out", {
+        gatewaySeq: event.seq,
+        auditorSeq: event.auditorSeq,
+        epoch: event.epoch,
+        publishedAt: Date.now(),
+        subscribers: eventBroker.listenerCount()
+      });
+    }
   });
   const translations = new TranslationHub({
     capacity: config.transcriptBuffer,
     resolveSourceId: (session, sequence) => transcripts.resolveId(session, sequence),
     onTranslation: (event) => eventBroker.emit({ type: "translation", data: event })
   });
-  const auditorSse = new AuditorSseSource({ baseUrl: config.auditorUrl, apiKey: config.auditorApiKey, hub: transcripts, logger: app.log });
+  const auditorSse = new AuditorSseSource({ baseUrl: config.auditorUrl, apiKey: config.auditorApiKey, hub: transcripts, logger: app.log, timing });
+  const musicTracker = new SoundMusicTracker({
+    emit: (event) => eventBroker.emit({ type: "sound.music", data: event }),
+    timing,
+    debounceMs: config.soundMusicDebounceMs
+  });
   const transcriptDelivery =
     config.transcriptDelivery === "push" && config.transcriptPushUrl
       ? ({ mode: "push", url: config.transcriptPushUrl, token: config.transcriptPushToken } as const)
@@ -252,6 +271,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     onChange: (state) => {
       eventBroker.emit({ type: "pivoice", data: state });
       pivoiceActivity.observe(state);
+      musicTracker.observe(state);
     }
   });
 
@@ -757,6 +777,13 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   });
 
   registerVoiceRoutes(app, { client: pivoiceClient, transcripts });
+  registerLoggingRoutes(app, {
+    timing,
+    chain: [
+      { app: "pivoice", url: config.pivoiceApiUrl, token: config.pivoiceApiToken },
+      { app: "pitube", url: config.pitubeApiUrl, token: config.pitubeApiToken }
+    ]
+  });
   registerSoundRoutes(app, { client: pisoundClient });
   registerTallyRoutes(app, { client: pitallyClient });
   registerMatrixProxyRoutes(app, { client: pimatrixClient });
