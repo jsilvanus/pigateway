@@ -5,6 +5,7 @@
 
 import type { FastifyInstance } from "fastify";
 import { TimingLog, validTtlMinutes } from "../timing-log.js";
+import { LOG_LEVELS, type LogTail } from "../log/log-tail.js";
 
 export interface ChainTarget {
   app: "pivoice" | "pitube";
@@ -14,6 +15,8 @@ export interface ChainTarget {
 
 export interface LoggingRoutesOptions {
   timing: TimingLog;
+  /** Recent log lines (GET /api/v1/logs). Optional: without it the route is not registered. */
+  logTail?: LogTail | undefined;
   chain: ChainTarget[];
   fetchFn?: typeof fetch;
   timeoutMs?: number;
@@ -74,6 +77,19 @@ export function registerLoggingRoutes(app: FastifyInstance, options: LoggingRout
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return reply.code(400).send({ error: "limit must be an integer from 1 to 1000" });
     return { records: timing.records({ since, limit }) };
   });
+
+  if (options.logTail) {
+    const tail = options.logTail;
+    app.get<{ Querystring: { since?: string; limit?: string; level?: string; component?: string } }>("/api/v1/logs", async (request, reply) => {
+      const { since, limit, level, component } = request.query;
+      const sinceNum = since === undefined ? 0 : Number(since);
+      const limitNum = limit === undefined ? 200 : Number(limit);
+      if (!Number.isInteger(sinceNum) || sinceNum < 0) return reply.code(400).send({ error: "since must be a line sequence number from the last answer" });
+      if (!Number.isInteger(limitNum) || limitNum < 1 || limitNum > 1000) return reply.code(400).send({ error: "limit must be an integer from 1 to 1000" });
+      if (level !== undefined && !(level in LOG_LEVELS)) return reply.code(400).send({ error: "level must be trace, debug, info, warn, error or fatal" });
+      return tail.records({ since: sinceNum, limit: limitNum, level, component });
+    });
+  }
 
   app.get("/api/v1/logging/chain", async () => ({
     pigateway: timing.state(),

@@ -10,6 +10,7 @@ import { createCanvaUserAuth } from "./canva/canva-user-auth.js";
 import { parseGroupRights } from "./auth/rights.js";
 import { createTunnusVerifier } from "./auth/tunnus.js";
 import { REDACT_PATHS, serializers } from "./log/redact.js";
+import { LogTail } from "./log/log-tail.js";
 import { AtemAdapter, type AtemClient } from "./atem/atem-adapter.js";
 import { SimulatedAtemClient } from "./simulation/simulated-atem.js";
 import { SimulatedMonarch } from "./simulation/simulated-monarch.js";
@@ -81,12 +82,15 @@ import { PiSpaceClient } from "./spatial/client.js";
 import { OidcVerifier } from "./auth/oidc.js";
 
 export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVerifier } = {}): FastifyInstance {
+  // Recent lines are kept for GET /api/v1/logs; stdout (journald) still gets every line.
+  const logTail = new LogTail({ size: Number(process.env.PIGATEWAY_LOG_TAIL_LINES) || undefined });
   const app = Fastify({
     trustProxy: true,
     logger: {
       level: process.env.PIGATEWAY_LOG_LEVEL ?? process.env.LOG_LEVEL ?? "info",
       redact: REDACT_PATHS,
-      serializers
+      serializers,
+      stream: logTail.stream()
     },
     // Replaced by the audit line below: no per-request "incoming request" noise.
     disableRequestLogging: true
@@ -167,6 +171,12 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     timing,
     debounceMs: config.soundMusicDebounceMs
   });
+  if (config.transcriptDelivery === "sse" && !config.auditorUrl) {
+    app.log.warn(
+      { event: "transcript_source_disabled", component: "transcripts", delivery: "sse" },
+      "PIGATEWAY_TRANSCRIPT_DELIVERY is sse but PIGATEWAY_AUDITOR_URL is unset: captions will not be followed"
+    );
+  }
   const transcriptDelivery =
     config.transcriptDelivery === "push" && config.transcriptPushUrl
       ? ({ mode: "push", url: config.transcriptPushUrl, token: config.transcriptPushToken } as const)
@@ -180,7 +190,17 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     startWhen: config.pivoiceStartWhen,
     logger: app.log,
     delivery: transcriptDelivery,
-    onSession: (sessionId) => (sessionId && transcriptDelivery?.mode === "sse" ? auditorSse.start(sessionId) : auditorSse.stop()),
+    onSession: (sessionId) => {
+      if (sessionId && transcriptDelivery?.mode === "sse") return auditorSse.start(sessionId);
+      if (sessionId) {
+        // Without this line a session opens and no caption ever arrives, with nothing in the log saying why.
+        app.log.warn(
+          { event: "transcript_source_skipped", component: "transcripts", session: sessionId, delivery: config.transcriptDelivery, auditorUrlSet: Boolean(config.auditorUrl) },
+          "PiVoice session opened but PiGateway does not follow the Auditor stream (transcript delivery is not sse, or PIGATEWAY_AUDITOR_URL is unset)"
+        );
+      }
+      auditorSse.stop();
+    },
     onChange: (state) => eventBroker.emit({ type: "pivoice-activity", data: state })
   });
   const pivoiceClient = new PiVoiceClient({
@@ -779,6 +799,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerVoiceRoutes(app, { client: pivoiceClient, transcripts });
   registerLoggingRoutes(app, {
     timing,
+    logTail,
     chain: [
       { app: "pivoice", url: config.pivoiceApiUrl, token: config.pivoiceApiToken },
       { app: "pitube", url: config.pitubeApiUrl, token: config.pitubeApiToken }

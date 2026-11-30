@@ -74,6 +74,10 @@ The gateway listens for the AMX on `PIGATEWAY_AMX_TCP_PORT` (6600) and speaks th
 
 JSON lines to stdout (journald). Level from `PIGATEWAY_LOG_LEVEL` (default `info`; `LOG_LEVEL` still works). Every line has `component` and, for notable moments, a stable `event`: `startup`, `shutting_down`, `uncaught_exception`, `device_connected`, `device_disconnected` (with `upMs`), `device_reconnect_scheduled`, `http_request`, `amx_command`.
 
+Transcript and PiVoice session lifecycle (`component` `transcripts` and `pivoice`): `auditor_sse_start`, `auditor_sse_open`, `auditor_sse_error` (with `attempt`), `auditor_sse_reconnect` (with `waitMs`), `auditor_sse_close` (with `lifetimeMs`, `events`, `reason`), `auditor_sse_session_gone`, `auditor_sse_stop`, `pivoice_session_open`, `pivoice_session_start_failed` (with `failures`, `retryInMs`, `status`, `code`), `pivoice_session_closed`. Two warnings name a silent misconfiguration: `transcript_source_disabled` (at startup: delivery is `sse` but `PIGATEWAY_AUDITOR_URL` is unset) and `transcript_source_skipped` (a PiVoice session opened but the gateway does not follow the Auditor stream). Caption text is never logged.
+
+**Recent lines over the API:** `GET /api/v1/logs?since=<seq>&limit=<1..1000>&level=<name>&component=<name>` returns the last lines kept in memory (`PIGATEWAY_LOG_TAIL_LINES`, default 2000), oldest first, with `last` to pass as `since` next time. Each line has `seq`, `time`, `level`, `component`, `event`, `msg` and the rest of its fields in `data`. Lines are already redacted, the same as stdout.
+
 - HTTP audit: one line per request with method, route pattern, status, `durationMs` and source host. Writes at info, GETs at debug (errors always warn/error). No query string, headers or body.
 - AMX: command name, sub-command and result code only, never arguments. PING/STATUS polls are debug.
 - Never logged: transcript or caption text, names, tokens, stream keys, passwords (`src/log/redact.ts`, tested in `tests/log-redact.test.ts`).

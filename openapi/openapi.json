@@ -11688,6 +11688,126 @@
           }
         }
       },
+      "/api/v1/logs": {
+        "get": {
+          "operationId": "getLogs",
+          "tags": [
+            "Logging"
+          ],
+          "summary": "Recent gateway log lines from memory (oldest first, newest last); read on with since=last",
+          "parameters": [
+            {
+              "name": "since",
+              "in": "query",
+              "description": "Return lines with seq greater than this (the 'last' of the previous answer)",
+              "schema": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              }
+            },
+            {
+              "name": "level",
+              "in": "query",
+              "description": "Lowest level to return",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "trace",
+                  "debug",
+                  "info",
+                  "warn",
+                  "error",
+                  "fatal"
+                ]
+              }
+            },
+            {
+              "name": "component",
+              "in": "query",
+              "description": "Only lines of this component (e.g. transcripts, pivoice, http, lifecycle)",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Lines",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "records": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "seq": {
+                              "type": "integer"
+                            },
+                            "time": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "level": {
+                              "type": "string"
+                            },
+                            "component": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "event": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "msg": {
+                              "type": "string"
+                            },
+                            "data": {
+                              "type": "object"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      },
+                      "last": {
+                        "type": "integer"
+                      },
+                      "oldest": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid since, limit or level"
+            }
+          }
+        }
+      },
       "/api/v1/logging/timing": {
         "get": {
           "operationId": "loggingTiming",
