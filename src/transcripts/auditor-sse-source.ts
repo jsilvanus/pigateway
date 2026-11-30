@@ -41,16 +41,24 @@ export class AuditorSseSource {
   }
 
   start(sessionId: string): void {
-    if (!this.configured()) return;
+    if (!this.configured()) {
+      // PiVoice opened a session but there is no Auditor URL to follow it on: say so, the captions stop here.
+      this.#options.logger?.warn({ event: "auditor_sse_not_configured", component: "transcripts", session: sessionId }, "Transcript stream not followed: PIGATEWAY_AUDITOR_URL is unset");
+      return;
+    }
     if (this.#session === sessionId) return;
     this.stop();
     this.#session = sessionId;
+    this.#options.logger?.info({ event: "auditor_sse_start", component: "transcripts", session: sessionId }, "following Auditor transcript stream");
     const abort = new AbortController();
     this.#abort = abort;
     void this.#run(sessionId, abort.signal);
   }
 
   stop(): void {
+    if (this.#session !== null) {
+      this.#options.logger?.info({ event: "auditor_sse_stop", component: "transcripts", session: this.#session }, "Auditor transcript stream stopped");
+    }
     this.#abort?.abort();
     this.#abort = null;
     this.#session = null;
@@ -64,6 +72,8 @@ export class AuditorSseSource {
     const idleMs = this.#options.idleTimeoutMs ?? 45_000;
     let backoff = minBackoff;
     let lastEventId: string | null = null;
+    // Failed connects or dropped streams since the last successful open; drives the log lines.
+    let attempt = 0;
     while (!signal.aborted) {
       // Lifetime of one connection: opened when the stream answers, closed with the reason it ended.
       let openedAt: number | null = null;
@@ -87,12 +97,15 @@ export class AuditorSseSource {
         if (response.status === 404 || response.status === 410) {
           // The session is gone; nothing to follow any more.
           this.#stats.lastError = `session ended (HTTP ${response.status})`;
+          this.#options.logger?.info({ event: "auditor_sse_session_gone", component: "transcripts", session, status: response.status }, "Auditor session is gone; not following it any more");
           return;
         }
         if (!response.ok || !response.body) throw new Error(`Auditor events failed (HTTP ${response.status})`);
         this.#stats.connected = true;
         this.#stats.lastError = null;
         openedAt = Date.now();
+        this.#options.logger?.info({ event: "auditor_sse_open", component: "transcripts", session, attempt: attempt + 1 }, "Auditor transcript stream open");
+        attempt = 0;
         this.#options.timing?.record("auditor_sse", { event: "open", session, at: openedAt });
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -134,7 +147,11 @@ export class AuditorSseSource {
       } catch (error) {
         if (signal.aborted) return;
         this.#stats.lastError = error instanceof Error ? error.message : String(error);
-        this.#options.logger?.warn({ err: error }, "Auditor transcript stream interrupted");
+        attempt++;
+        this.#options.logger?.warn(
+          { event: "auditor_sse_error", component: "transcripts", session, attempt, err: error },
+          "Auditor transcript stream interrupted"
+        );
       } finally {
         clearTimeout(idleTimer);
         signal.removeEventListener("abort", abortConnection);
@@ -143,13 +160,14 @@ export class AuditorSseSource {
           const at = Date.now();
           const lifetimeMs = at - openedAt;
           const reason = signal.aborted ? "stopped" : this.#stats.lastError ?? "ended";
-          this.#options.logger?.info({ session, lifetimeMs, bytes, events, reason }, "auditor SSE closed");
+          this.#options.logger?.info({ event: "auditor_sse_close", component: "transcripts", session, lifetimeMs, bytes, events, reason }, "auditor SSE closed");
           this.#options.timing?.record("auditor_sse", { event: "close", session, at, lifetimeMs, bytes, events, reason });
         }
       }
       if (signal.aborted) return;
       this.#stats.reconnects++;
       const wait = backoff + Math.random() * backoff * 0.25;
+      this.#options.logger?.info({ event: "auditor_sse_reconnect", component: "transcripts", session, attempt, waitMs: Math.round(wait) }, "Auditor transcript stream reconnect scheduled");
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, wait);
         timer.unref?.();

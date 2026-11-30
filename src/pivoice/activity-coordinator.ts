@@ -175,6 +175,10 @@ export class PiVoiceActivityCoordinator {
       const started = (await this.#operation) as Record<string, unknown>;
       const sessionId = started.sessionId ?? started.session_id ?? started.id;
       if (typeof sessionId === "string" && sessionId) this.#options.onSession?.(sessionId);
+      this.#options.logger?.info(
+        { event: "pivoice_session_open", component: "pivoice", trigger, session: typeof sessionId === "string" ? sessionId : null, attempt: this.#failures + 1 },
+        "PiVoice activity session open"
+      );
       this.#state.session = "open";
       this.#state.lastError = null;
       this.#failures = 0;
@@ -210,7 +214,7 @@ export class PiVoiceActivityCoordinator {
     if (message !== this.#lastLoggedError || isPowerOfTwo) {
       this.#lastLoggedError = message;
       this.#options.logger?.warn(
-        { failures: this.#failures, retryInMs: waitMs, status: error instanceof PiVoiceControlError ? error.status : undefined },
+        { event: "pivoice_session_start_failed", component: "pivoice", failures: this.#failures, retryInMs: waitMs, status: error instanceof PiVoiceControlError ? error.status : undefined, code: error instanceof PiVoiceControlError ? error.code : undefined },
         `Unable to start PiVoice activity session (${message}); next attempt in ${Math.round(waitMs / 1000)} s`
       );
     }
@@ -225,6 +229,7 @@ export class PiVoiceActivityCoordinator {
     try {
       await this.#operation;
       this.#options.onSession?.(null);
+      this.#options.logger?.info({ event: "pivoice_session_closed", component: "pivoice", reason }, "PiVoice activity session closed");
       this.#state.session = "closed";
       this.#state.trigger = null;
       this.#state.lastError = null;
@@ -232,7 +237,7 @@ export class PiVoiceActivityCoordinator {
     } catch (error) {
       this.#state.session = "error";
       this.#state.lastError = error instanceof Error ? error.message : String(error);
-      this.#options.logger?.warn({ err: error }, "Unable to stop PiVoice activity session");
+      this.#options.logger?.warn({ event: "pivoice_session_stop_failed", component: "pivoice", reason, err: error }, "Unable to stop PiVoice activity session");
       this.#publish();
     } finally {
       this.#operation = null;
