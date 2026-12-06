@@ -143,6 +143,17 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/presets/:presetId/recall", module: "pisound" },
   { method: "GET", path: "/api/v1/sound/status", module: "pisound" },
   { method: "GET", path: "/api/v1/sound", module: "pisound" },
+  // pisound DSP write gate and AGC gate: reads for the UI, the switches and the confirm route are setup-class (like reset)
+  { method: "GET", path: "/api/v1/dsp/gate", module: "pisound" },
+  { method: "PUT", path: "/api/v1/dsp/gate", module: "pisound", setup: true },
+  { method: "GET", path: "/api/v1/agc/gate", module: "pisound" },
+  { method: "PUT", path: "/api/v1/agc/gate", module: "pisound", setup: true },
+  { method: "POST", path: "/api/v1/dsp/changes/:changeId/confirm", module: "pisound", setup: true },
+  { method: "GET", path: "/api/v1/dsp/changes", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/router", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/outputs", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/sakasti", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/inputs/video", module: "pisound" },
 
   // pitally lights
   { method: "GET", path: "/api/v1/lights", module: "pitally" },

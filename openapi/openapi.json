@@ -10544,6 +10544,245 @@
         }
       }
     },
+    "/api/v1/dsp/gate": {
+      "get": {
+        "operationId": "getDspGate",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "DSP write gate state (hard, soft and effective layers)",
+        "responses": {
+          "200": {
+            "description": "Write gate state"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setDspGate",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "Set the soft DSP write gate: off or confirm (setup-class; 409 hard_gate_off while the hard gate is off)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "confirm"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Write gate state after the change"
+          },
+          "400": {
+            "description": "Missing or invalid mode"
+          },
+          "409": {
+            "description": "hard_gate_off: the hard gate (PISOUND_DSP_WRITE) is off"
+          }
+        }
+      }
+    },
+    "/api/v1/agc/gate": {
+      "get": {
+        "operationId": "getAgcGate",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "AGC gate state (hard, soft and effective layers)",
+        "responses": {
+          "200": {
+            "description": "AGC gate state"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setAgcGate",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "Set the soft AGC gate: off or bypass (setup-class; 409 hard_gate_off while the hard gate is off)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "bypass"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AGC gate state after the change"
+          },
+          "400": {
+            "description": "Missing or invalid mode"
+          },
+          "409": {
+            "description": "hard_gate_off: the hard gate is off"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/changes": {
+      "get": {
+        "operationId": "listDspChanges",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "Pending and recent DSP change proposals, with the gate state and audit trail",
+        "responses": {
+          "200": {
+            "description": "Changes list"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/changes/{changeId}/confirm": {
+      "post": {
+        "operationId": "confirmDspChange",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "Confirm a pending DSP change (step 1, then step 2 for pa zones); setup-class",
+        "parameters": [
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "step"
+                ],
+                "properties": {
+                  "step": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2
+                    ]
+                  },
+                  "restatementHash": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Change confirmed (or the next step is pending)"
+          },
+          "400": {
+            "description": "Missing integer step, or invalid restatementHash"
+          },
+          "403": {
+            "description": "dsp_write_disabled"
+          },
+          "409": {
+            "description": "Gate or confirmation conflict, as pisound reports it"
+          },
+          "410": {
+            "description": "The change is gone or expired, as pisound reports it"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/router": {
+      "get": {
+        "operationId": "getDspRouter",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "DSP router view (read only)",
+        "responses": {
+          "200": {
+            "description": "Router view"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/outputs": {
+      "get": {
+        "operationId": "getDspOutputs",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "DSP outputs view (read only)",
+        "responses": {
+          "200": {
+            "description": "Outputs view"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/sakasti": {
+      "get": {
+        "operationId": "getDspSakasti",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "DSP Sakasti view (read only)",
+        "responses": {
+          "200": {
+            "description": "Sakasti view"
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/inputs/video": {
+      "get": {
+        "operationId": "getDspVideoInputs",
+        "tags": [
+          "PiSound"
+        ],
+        "summary": "DSP video inputs view (read only)",
+        "responses": {
+          "200": {
+            "description": "Video inputs view"
+          }
+        }
+      }
+    },
     "/api/v1/sources": {
       "get": {
         "operationId": "getMatrixSources",
