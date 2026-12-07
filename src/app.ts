@@ -165,7 +165,14 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     resolveSourceId: (session, sequence) => transcripts.resolveId(session, sequence),
     onTranslation: (event) => eventBroker.emit({ type: "translation", data: event })
   });
-  const auditorSse = new AuditorSseSource({ baseUrl: config.auditorUrl, apiKey: config.auditorApiKey, hub: transcripts, logger: app.log, timing });
+  const auditorSse = new AuditorSseSource({
+    baseUrl: config.auditorUrl,
+    apiKey: config.auditorApiKey,
+    hub: transcripts,
+    logger: app.log,
+    timing,
+    onSound: (_session, event) => eventBroker.emit({ type: "sound.tag", data: event })
+  });
   const musicTracker = new SoundMusicTracker({
     emit: (event) => eventBroker.emit({ type: "sound.music", data: event }),
     timing,

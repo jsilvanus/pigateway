@@ -1,6 +1,18 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { TranscriptHub } from "./transcript-hub.js";
 import type { TimingLog } from "../timing-log.js";
+import type { SoundTagEventPayload } from "../events.js";
+
+/** Checks an Auditor `sound` event; returns null for anything malformed (dropped, never thrown). */
+export function parseSoundTagEvent(raw: unknown): SoundTagEventPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (o.event !== "start" && o.event !== "end") return null;
+  if (typeof o.tag !== "string" || o.tag.length === 0 || o.tag.length > 40) return null;
+  if (typeof o.label !== "string" || o.label.length === 0 || o.label.length > 60) return null;
+  if (typeof o.at !== "string" || Number.isNaN(Date.parse(o.at))) return null;
+  return { event: o.event, tag: o.tag, label: o.label, at: o.at };
+}
 
 export interface AuditorSseSourceOptions {
   baseUrl?: string | undefined;
@@ -14,6 +26,8 @@ export interface AuditorSseSourceOptions {
   maxBackoffMs?: number;
   /** Timing log: auditor_sse open and close records (the close is also an info line, timing on or off). */
   timing?: TimingLog;
+  /** Sound-classifier tags from the Auditor's `sound` events. Absent = ignored. */
+  onSound?: (session: string, event: SoundTagEventPayload) => void;
 }
 
 /**
@@ -124,6 +138,14 @@ export class AuditorSseSource {
             const line = pending.slice(0, newline).replace(/\r$/, "");
             pending = pending.slice(newline + 1);
             if (line === "") {
+              if (data.length > 0 && eventName === "sound") {
+                try {
+                  const sound = parseSoundTagEvent(JSON.parse(data.join("\n")));
+                  if (sound) this.#options.onSound?.(session, sound);
+                } catch {
+                  this.#stats.lastError = "unparseable sound event";
+                }
+              }
               if (data.length > 0 && eventName === "transcript") {
                 try {
                   this.#options.hub.ingest(session, [JSON.parse(data.join("\n"))], "sse");
