@@ -99,8 +99,17 @@ export interface SoundMusicEventPayload {
   confidence: number | null;
 }
 
+/** A sound-classifier tag from the Auditor (start/end), e.g. tag "Taputusta" with label "[Taputusta]". */
+export interface SoundTagEventPayload {
+  event: "start" | "end";
+  tag: string;
+  label: string;
+  at: string;
+}
+
 export type GatewayEvent =
   | { type: "sound.music"; data: SoundMusicEventPayload }
+  | { type: "sound.tag"; data: SoundTagEventPayload }
   | { type: "camera"; data: CameraEventPayload }
   | { type: "freed"; data: FreedTelemetry }
   | { type: "atem"; data: unknown }
