@@ -1740,6 +1740,17 @@
         }
       }
     },
+    "/api/v1/youtube/quota": {
+      "get": {
+        "operationId": "getYoutubeQuota",
+        "tags": ["PiTube"],
+        "summary": "Estimated YouTube Data API quota used today (read from pitube)",
+        "responses": {
+          "200": { "description": "Quota estimate for the current Pacific day: units used, daily limit, remaining, and per-endpoint breakdown" },
+          "502": { "description": "pitube unavailable" }
+        }
+      }
+    },
     "/api/v1/broadcasts/current": {
       "get": {
         "operationId": "getCurrentBroadcast",

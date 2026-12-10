@@ -88,6 +88,10 @@ export class PiTubeClient {
     return this.request("GET", "/api/v1/broadcasts/current");
   }
 
+  getQuota() {
+    return this.request("GET", "/api/v1/metrics/quota");
+  }
+
   selectBroadcast(broadcastId: string) {
     return this.request("POST", "/api/v1/broadcasts/select", { broadcastId });
   }
