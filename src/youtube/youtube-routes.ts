@@ -55,6 +55,17 @@ export function registerYoutubeRoutes(
   app.get("/api/v1/broadcasts/current", currentHandler);
   app.get("/api/v1/youtube/broadcasts/current", currentHandler);
 
+  // Estimated YouTube quota for the current Pacific day, read from pitube
+  const quotaHandler = async (_request: any, reply: any) => {
+    try {
+      return await client.getQuota();
+    } catch (err: unknown) {
+      const error = err as { statusCode?: number; code?: string; message?: string };
+      return reply.code(error.statusCode ?? 502).send({ error: { code: error.code ?? "pitube_unavailable", message: error.message } });
+    }
+  };
+  app.get("/api/v1/youtube/quota", quotaHandler);
+
   // 3. Select broadcast
   const selectHandler = async (request: any, reply: any) => {
     try {
