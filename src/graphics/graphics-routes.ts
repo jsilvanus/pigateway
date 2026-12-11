@@ -42,8 +42,8 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
   });
 
   // Templates
-  app.get("/api/v1/graphics/templates", async (_request, reply) => {
-    return handle(() => client.listTemplates(), reply);
+  app.get<{ Querystring: { tag?: string; tags?: string } }>("/api/v1/graphics/templates", async (request, reply) => {
+    return handle(() => client.listTemplates(request.query), reply);
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/graphics/templates/:id", async (request, reply) => {
@@ -58,9 +58,16 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
     return handle(() => client.deleteTemplate(request.params.id), reply);
   });
 
+  const withCreator = (request: { user?: { email?: string; name?: string } }, body: unknown): unknown => {
+    const authCreator = request.user?.email || request.user?.name;
+    if (!authCreator || typeof body !== "object" || body === null || Array.isArray(body)) return body;
+    const record = body as Record<string, unknown>;
+    return record.creator === undefined ? { ...record, creator: authCreator } : body;
+  };
+
   // Assets
-  app.get("/api/v1/graphics/assets", async (_request, reply) => {
-    return handle(() => client.listAssets(), reply);
+  app.get<{ Querystring: { tag?: string; tags?: string } }>("/api/v1/graphics/assets", async (request, reply) => {
+    return handle(() => client.listAssets(request.query), reply);
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/graphics/assets/:id", async (request, reply) => {
@@ -68,7 +75,7 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
   });
 
   app.post("/api/v1/graphics/assets", async (request, reply) => {
-    return handle(() => client.uploadAsset(request.body), reply);
+    return handle(() => client.uploadAsset(withCreator(request as never, request.body)), reply);
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/graphics/assets/:id", async (request, reply) => {
@@ -83,7 +90,7 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
   }));
 
   app.post("/api/v1/graphics/canva/push", async (request, reply) => {
-    return handle(() => client.canvaPush(request.body), reply);
+    return handle(() => client.canvaPush(withCreator(request as never, request.body)), reply);
   });
 
   app.post("/api/v1/graphics/canva/off-air", async (request, reply) => {

@@ -46,9 +46,29 @@ export function registerCanvaRoutes(app: FastifyInstance, service: CanvaService,
   };
 
   // Step 1: the plugin's export URLs go in, a task comes out (202). The task shows download and preparation progress.
-  app.post<{ Body: { title?: unknown; pages?: unknown; orientation?: unknown; useAt?: unknown; designId?: unknown; itemId?: unknown } }>("/api/v1/canva/push", async (request, reply) => {
+  app.post<{
+    Body: {
+      title?: unknown;
+      pages?: unknown;
+      orientation?: unknown;
+      useAt?: unknown;
+      designId?: unknown;
+      itemId?: unknown;
+      tags?: unknown;
+      creator?: unknown;
+      createdAt?: unknown;
+      datetime?: unknown;
+    };
+  }>("/api/v1/canva/push", async (request, reply) => {
     try {
-      const { task } = service.start(request.body ?? {});
+      const body = request.body ?? {};
+      const session = request.canvaSession;
+      const oidcUser = (request as unknown as { user?: { email?: string; name?: string } }).user;
+      const authCreator = session?.email || session?.name || oidcUser?.email || oidcUser?.name;
+      const { task } = service.start({
+        ...body,
+        ...(authCreator ? { creator: authCreator } : {})
+      });
       return reply.code(202).header("location", `/api/v1/canva/tasks/${task.taskId}`).send(task);
     } catch (error) {
       return fail(reply, error);

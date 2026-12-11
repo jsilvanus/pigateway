@@ -11,6 +11,7 @@ export interface CanvaSession {
   auth: "tunnus" | "canva-user" | "key";
   sub?: string | undefined;
   name?: string | undefined;
+  email?: string | undefined;
   /** Canva user token: the Canva team the token was issued for. */
   brandId?: string | undefined;
   rights: Set<string>;
@@ -125,7 +126,7 @@ export function buildCanvaTunnelApp(
           request.log.warn({ event: "canva_no_access", sub: claims.sub }, "Tunnus user has no canva right");
           return reply.code(403).send({ error: { code: "NO_ACCESS", message: "Your groups give no access to the Canva listener" } });
         }
-        request.canvaSession = { auth: "tunnus", sub: claims.sub, name: claims.name, rights };
+        request.canvaSession = { auth: "tunnus", sub: claims.sub, name: claims.name, email: claims.email, rights };
         return;
       } catch (err) {
         if (err instanceof TunnusAuthError && err.code === "JWKS_UNAVAILABLE") {

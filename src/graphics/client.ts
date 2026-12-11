@@ -100,8 +100,12 @@ export class PiGraphicsClient {
     return this.request("POST", "/api/v1/graphics/bindings", body);
   }
 
-  listTemplates() {
-    return this.request("GET", "/api/v1/graphics/templates");
+  listTemplates(query?: { tag?: string; tags?: string }) {
+    const params = new URLSearchParams();
+    if (query?.tag) params.set("tag", query.tag);
+    if (query?.tags) params.set("tags", query.tags);
+    const qs = params.toString();
+    return this.request("GET", qs ? `/api/v1/graphics/templates?${qs}` : "/api/v1/graphics/templates");
   }
 
   getTemplate(id: string) {
@@ -116,8 +120,12 @@ export class PiGraphicsClient {
     return this.request("DELETE", `/api/v1/graphics/templates/${encodeURIComponent(id)}`);
   }
 
-  listAssets() {
-    return this.request("GET", "/api/v1/graphics/assets");
+  listAssets(query?: { tag?: string; tags?: string }) {
+    const params = new URLSearchParams();
+    if (query?.tag) params.set("tag", query.tag);
+    if (query?.tags) params.set("tags", query.tags);
+    const qs = params.toString();
+    return this.request("GET", qs ? `/api/v1/graphics/assets?${qs}` : "/api/v1/graphics/assets");
   }
 
   getAsset(id: string) {

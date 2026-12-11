@@ -174,3 +174,37 @@ test("canva push: useAt is passed to piprogram's item, a bad value is refused", 
     assert.equal((await app.inject({ method: "POST", url: "/api/v1/canva/push", payload: { pages: page, useAt } })).statusCode, 422, JSON.stringify(useAt));
   }
 });
+
+test("canva push: normalizes tags and forwards creator and datetime/createdAt to piprogram", async () => {
+  const env = fakeEnvironment();
+  const app = Fastify();
+  app.addHook("onRequest", async (request) => {
+    request.canvaSession = { auth: "tunnus", sub: "u1", name: "Olli", email: "olli@riihimaenseurakunta.fi", rights: new Set(["canva:write"]) };
+  });
+  registerCanvaRoutes(app, new CanvaService({ piprogramUrl: "http://pg", fetchFn: env.fetchFn, pollMs: 1 }));
+  const page = [{ url: "https://export.canva.com/a.png" }];
+
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/v1/canva/push",
+    payload: {
+      pages: page,
+      tags: ["  messu ", "", "adventti", "messu"],
+      datetime: "2026-12-06T09:30:00Z"
+    }
+  });
+  assert.equal(res.statusCode, 202);
+  const task = res.json();
+  assert.deepEqual(task.tags, ["messu", "adventti"]);
+  assert.equal(task.creator, "olli@riihimaenseurakunta.fi");
+  assert.equal(task.createdAt, "2026-12-06T09:30:00.000Z");
+
+  await untilDone(app, task.taskId);
+  const created = env.calls.find((c) => c.path === "/api/v1/pipgm/items/canva")!;
+  assert.deepEqual((created.body as { tags: string[] }).tags, ["messu", "adventti"]);
+  assert.equal((created.body as { creator: string }).creator, "olli@riihimaenseurakunta.fi");
+  assert.equal((created.body as { createdAt: string }).createdAt, "2026-12-06T09:30:00.000Z");
+
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/canva/push", payload: { pages: page, tags: "bad" } })).statusCode, 422);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/canva/push", payload: { pages: page, datetime: "not-a-date" } })).statusCode, 422);
+});

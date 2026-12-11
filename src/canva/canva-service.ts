@@ -31,6 +31,8 @@ export interface CanvaTask {
   /** Can be put on air. */
   ready: boolean;
   error: string | null;
+  tags?: string[] | undefined;
+  creator?: string | undefined;
   createdAt: string;
   updatedAt: string;
 }
@@ -108,14 +110,28 @@ export class CanvaService {
   }
 
   /** Validates the request and starts the job. Resolves with the new task; the work goes on in the background. */
-  start(input: { title?: unknown; pages?: unknown; orientation?: unknown; useAt?: unknown; designId?: unknown; itemId?: unknown }): { task: CanvaTask; done: Promise<void> } {
+  start(input: {
+    title?: unknown;
+    pages?: unknown;
+    orientation?: unknown;
+    useAt?: unknown;
+    designId?: unknown;
+    itemId?: unknown;
+    tags?: unknown;
+    creator?: unknown;
+    createdAt?: unknown;
+    datetime?: unknown;
+  }): { task: CanvaTask; done: Promise<void> } {
     const pages = this.#validatePages(input.pages);
     const title = typeof input.title === "string" && input.title.trim() ? input.title.trim().slice(0, 200) : "Canva presentation";
     const orientation = this.#orientation(input.orientation);
     const useAt = this.#useAt(input.useAt);
+    const tags = this.#tags(input.tags);
+    const creator = typeof input.creator === "string" && input.creator.trim() ? input.creator.trim().slice(0, 200) : undefined;
     const designId = typeof input.designId === "string" && /^[a-zA-Z0-9_-]{3,64}$/.test(input.designId.trim()) ? input.designId.trim() : undefined;
     const overwriteItemId = typeof input.itemId === "string" && input.itemId.trim() ? input.itemId.trim() : undefined;
-    const now = new Date().toISOString();
+    const createdAt = this.#createdAt(input.createdAt, input.datetime);
+    const updatedAt = new Date().toISOString();
     const task: CanvaTask = {
       taskId: `ctask_${randomUUID().slice(0, 12)}`,
       presentationId: `pres_${randomUUID().slice(0, 8)}`,
@@ -129,12 +145,14 @@ export class CanvaService {
       saved: false,
       ready: false,
       error: null,
-      createdAt: now,
-      updatedAt: now
+      ...(tags.length ? { tags } : {}),
+      ...(creator ? { creator } : {}),
+      createdAt,
+      updatedAt
     };
     this.#tasks.set(task.taskId, task);
     this.#trim();
-    const done = this.#run(task, pages, orientation, useAt, { designId, overwriteItemId }).catch((error: unknown) => {
+    const done = this.#run(task, pages, orientation, useAt, { designId, overwriteItemId, tags, creator }).catch((error: unknown) => {
       this.#update(task, { state: "failed", error: error instanceof Error ? error.message : String(error) });
       this.#opts.logger?.warn({ taskId: task.taskId, err: task.error }, "canva push failed");
     });
@@ -146,7 +164,7 @@ export class CanvaService {
     pages: CanvaPushPage[],
     orientation: string,
     useAt: string[],
-    opts: { designId?: string | undefined; overwriteItemId?: string | undefined } = {}
+    opts: { designId?: string | undefined; overwriteItemId?: string | undefined; tags?: string[] | undefined; creator?: string | undefined } = {}
   ): Promise<void> {
     let itemId = opts.overwriteItemId;
     if (itemId) {
@@ -154,12 +172,18 @@ export class CanvaService {
       if (useAt.length > 0) {
         await this.pg("PUT" as "POST", `/api/v1/pipgm/items/${encodeURIComponent(itemId)}/use-at`, { useAt });
       }
+      if (opts.tags?.length) {
+        await this.pg("PATCH" as "POST", `/api/v1/pipgm/items/${encodeURIComponent(itemId)}`, { tags: opts.tags });
+      }
     } else {
       const item = await this.#pg<{ id: string }>("POST", "/api/v1/pipgm/items/canva", {
         designId: opts.designId || `push-${task.presentationId.replace(/^pres_/, "")}`,
         title: task.title,
         pageCount: pages.length,
-        ...(useAt.length ? { useAt } : {})
+        ...(useAt.length ? { useAt } : {}),
+        ...(opts.tags?.length ? { tags: opts.tags } : {}),
+        ...(opts.creator ? { creator: opts.creator } : {}),
+        createdAt: task.createdAt
       });
       itemId = item.id;
     }
@@ -240,6 +264,31 @@ export class CanvaService {
       throw new CanvaError(422, "INVALID_USE_AT", "useAt must be a string or a list of up to 32 strings such as 2026-11-08 or 2026-11-08T10/2026-11-08T12");
     }
     return list.map((e: string) => e.trim());
+  }
+
+  #tags(raw: unknown): string[] {
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw) || !raw.every((t) => typeof t === "string")) {
+      throw new CanvaError(422, "INVALID_TAGS", "tags must be an array of strings");
+    }
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const entry of raw) {
+      const trimmed = entry.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  #createdAt(createdAt: unknown, datetime: unknown): string {
+    const raw = createdAt !== undefined ? createdAt : datetime;
+    if (raw === undefined || raw === null || raw === "") return new Date().toISOString();
+    if (typeof raw !== "string" || Number.isNaN(Date.parse(raw.trim()))) {
+      throw new CanvaError(422, "INVALID_DATETIME", "datetime/createdAt must be a valid ISO 8601 timestamp");
+    }
+    return new Date(Date.parse(raw.trim())).toISOString();
   }
 
   #orientation(raw: unknown): string {

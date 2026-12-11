@@ -252,24 +252,31 @@ export function registerPiPgmRoutes(app: FastifyInstance, options: { client: PiP
     return handle(() => client.getHymnals(), reply);
   });
 
+  const withCreator = (request: { user?: { email?: string; name?: string } }, body: unknown): unknown => {
+    const authCreator = request.user?.email || request.user?.name;
+    if (!authCreator || typeof body !== "object" || body === null || Array.isArray(body)) return body;
+    const record = body as Record<string, unknown>;
+    return record.creator === undefined ? { ...record, creator: authCreator } : body;
+  };
+
   app.post("/api/v1/pipgm/items/hymn", async (request, reply) => {
-    return handle(() => client.createHymnItem(request.body), reply);
+    return handle(() => client.createHymnItem(withCreator(request as never, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/youtube", async (request, reply) => {
-    return handle(() => client.createYouTubeItem(request.body), reply);
+    return handle(() => client.createYouTubeItem(withCreator(request as never, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/media", { bodyLimit: PIPGM_UPLOAD_BODY_LIMIT }, async (request, reply) => {
-    return handle(() => client.createMediaItem(request.body), reply);
+    return handle(() => client.createMediaItem(withCreator(request as never, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/pptx", { bodyLimit: PIPGM_UPLOAD_BODY_LIMIT }, async (request, reply) => {
-    return handle(() => client.createPptxItem(request.body), reply);
+    return handle(() => client.createPptxItem(withCreator(request as never, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/canva", async (request, reply) => {
-    return handle(() => client.createCanvaItem(request.body), reply);
+    return handle(() => client.createCanvaItem(withCreator(request as never, request.body)), reply);
   });
 
   app.put<{ Params: { itemId: string } }>("/api/v1/pipgm/items/:itemId/use-at", async (request, reply) => {
