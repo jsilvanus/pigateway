@@ -14,6 +14,7 @@ import { LogTail } from "./log/log-tail.js";
 import { AtemAdapter, type AtemClient } from "./atem/atem-adapter.js";
 import { SimulatedAtemClient } from "./simulation/simulated-atem.js";
 import { SimulatedMonarch } from "./simulation/simulated-monarch.js";
+import { registerSimulationRoutes } from "./simulation/simulation-routes.js";
 import { registerAtemRoutes } from "./atem/atem-routes.js";
 import { registerEncoderRoutes } from "./encoder/encoder-routes.js";
 import { EncoderService } from "./encoder/encoder-service.js";
@@ -327,6 +328,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   const atem = new AtemAdapter({ logger: app.log, ...(simulateAtem ? { createClient: () => new SimulatedAtemClient() as unknown as AtemClient } : {}) });
   atem.onStateChange((state) => eventBroker.emit({ type: "atem", data: state }));
   registerAtemRoutes(app, atem);
+  registerSimulationRoutes(app, eventBroker);
 
   const encoder = new EncoderService({
     ...(simulateEncoder ? { device: new SimulatedMonarch() } : {}),
