@@ -27,6 +27,11 @@ export interface UiRouteRule {
   setup?: boolean;
   /** Operating routes that are offered on the LAN listener only (cameras, ATEM): the internet relay refuses them. */
   lanOnly?: boolean;
+  /**
+   * A non-GET route that a viewer may still call: it only starts, renews or ends a read-only subscription (the DSP
+   * meter leases), so it changes no value and sends only SUBSCRIBE/UNSUBSCRIBE. Every other write stays refused for viewers.
+   */
+  viewerOk?: boolean;
 }
 
 export const UI_ROUTES: readonly UiRouteRule[] = [
@@ -165,6 +170,10 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "PATCH", path: "/api/v1/dsp/watch/:target", module: "pisound", setup: true },
   { method: "POST", path: "/api/v1/dsp/sweep", module: "pisound", setup: true },
   { method: "POST", path: "/api/v1/dsp/points/:id", module: "pisound", setup: true },
+  // pisound DSP meter leases: read-only subscriptions for whoever may read DSP values (LAN, relay, viewer). Not setup-class.
+  { method: "GET", path: "/api/v1/dsp/meters/lease", module: "pisound" },
+  { method: "POST", path: "/api/v1/dsp/meters/lease", module: "pisound", viewerOk: true },
+  { method: "DELETE", path: "/api/v1/dsp/meters/lease/:leaseId", module: "pisound", viewerOk: true },
 
   // pitally lights
   { method: "GET", path: "/api/v1/lights", module: "pitally" },
@@ -423,7 +432,7 @@ function isModuleAllowed(ruleModule: string, allowedModules: ReadonlySet<string>
 export function findUiRoute(method: string, url: string): UiRouteRule | null {
   const path = url.split("?")[0] ?? "";
   const hit = COMPILED.find((rule) => rule.method === method && rule.pattern.test(path));
-  return hit ? { method: hit.method, path: hit.path, module: hit.module, ...(hit.setup ? { setup: true } : {}), ...(hit.lanOnly ? { lanOnly: true } : {}) } : null;
+  return hit ? { method: hit.method, path: hit.path, module: hit.module, ...(hit.setup ? { setup: true } : {}), ...(hit.lanOnly ? { lanOnly: true } : {}), ...(hit.viewerOk ? { viewerOk: true } : {}) } : null;
 }
 
 /** Who a request is. Replaceable: the PIN adapter, or withOidcAuth for Tunnus OIDC tokens. */
@@ -770,7 +779,7 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       if (!session) {
         return reply.code(401).send({ error: { code: "LOGIN_REQUIRED", message: "Log in with the PIN" } });
       }
-      if (session.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      if (session.role === "viewer" && !rule.viewerOk && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
         return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Viewer role does not have permission to execute mutating commands" } });
       }
       if ((rule.setup || rule.lanOnly) && session.role !== "lan") {

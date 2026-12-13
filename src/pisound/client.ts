@@ -235,6 +235,19 @@ export class PiSoundClient {
     return this.requestWithStatus("PATCH", `/api/v1/dsp/watch/${encodeURIComponent(target)}`, body, 5000, options);
   }
 
+  // DSP meter leases (read-only subscriptions). Only DELETE releases; there is no POST release.
+  getDspMeterLease() {
+    return this.requestWithStatus("GET", "/api/v1/dsp/meters/lease");
+  }
+
+  createDspMeterLease(body?: unknown) {
+    return this.requestWithStatus("POST", "/api/v1/dsp/meters/lease", body, 5000);
+  }
+
+  releaseDspMeterLease(leaseId: string) {
+    return this.requestWithStatus("DELETE", `/api/v1/dsp/meters/lease/${encodeURIComponent(leaseId)}`);
+  }
+
   proposeDspPoint(id: string, body: unknown, options: PiSoundCallOptions) {
     return this.requestWithStatus("POST", `/api/v1/dsp/points/${encodeURIComponent(id)}`, body, 5000, options);
   }

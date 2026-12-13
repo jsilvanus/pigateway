@@ -213,4 +213,19 @@ export function registerSoundRoutes(
     if (!isObject(request.body)) return invalid(reply, "Body must be a JSON object (the proposed value)");
     return forward(reply, () => client.proposeDspPoint(request.params.id, request.body, roleFor(caller)));
   });
+
+  // 21. DSP meter leases: a read-only subscription, open like the discovery reads (LAN, relay, viewer). No role header.
+  // Create or renew (POST, body optional: { leaseId?, ttlMs? }); status (GET); release (DELETE only, as pisound has it).
+  app.get("/api/v1/dsp/meters/lease", async (_request, reply) => forward(reply, () => client.getDspMeterLease()));
+
+  app.post<{ Body: unknown }>("/api/v1/dsp/meters/lease", async (request, reply) => {
+    if (request.body !== undefined && request.body !== null && !isObject(request.body)) {
+      return invalid(reply, "Body must be a JSON object ({ leaseId?, ttlMs? }) or empty");
+    }
+    return forward(reply, () => client.createDspMeterLease(request.body ?? undefined));
+  });
+
+  app.delete<{ Params: { leaseId: string } }>("/api/v1/dsp/meters/lease/:leaseId", async (request, reply) =>
+    forward(reply, () => client.releaseDspMeterLease(request.params.leaseId))
+  );
 }

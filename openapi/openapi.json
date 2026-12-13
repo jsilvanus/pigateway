@@ -10837,6 +10837,227 @@
         }
       }
     },
+    "/api/v1/dsp/meters/lease": {
+      "get": {
+        "tags": [
+          "PiSound DSP"
+        ],
+        "operationId": "getMeterLeaseStatus",
+        "summary": "Meter lease status",
+        "description": "Read only. Number of live leases, the cap, the default and bounds of ttlMs, and the soonest expiry (null when there is none). Lease ids are not listed.",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "active",
+                    "max",
+                    "defaultTtlMs",
+                    "minTtlMs",
+                    "maxTtlMs",
+                    "soonestExpiresAt"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max": {
+                      "type": "integer",
+                      "const": 8
+                    },
+                    "defaultTtlMs": {
+                      "type": "integer"
+                    },
+                    "minTtlMs": {
+                      "type": "integer",
+                      "const": 5000
+                    },
+                    "maxTtlMs": {
+                      "type": "integer",
+                      "const": 120000
+                    },
+                    "soonestExpiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PiSound DSP"
+        ],
+        "operationId": "createOrRenewMeterLease",
+        "summary": "Create a meter lease, or renew one",
+        "description": "Without leaseId this creates a lease (one meter watcher; the meter points are subscribed when the first one exists) and answers 201. With leaseId it renews that live lease for its ttl (or the given ttlMs) and answers 200; renewing does not add a watcher. ttlMs is clamped to 5000..120000 ms; the default is PISOUND_DSP_METER_LEASE_MS (30000, clamped the same way). A lease that is not renewed in time expires, releases its watcher and sends UNSUBSCRIBE for the meters, so the meters go off within the ttl (plus at most one second of sweep). At most 8 live leases; a create beyond that is 409 too_many_leases.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "leaseId": {
+                    "type": "string",
+                    "description": "Renew this live lease instead of creating one."
+                  },
+                  "ttlMs": {
+                    "type": "number",
+                    "description": "Lease time in milliseconds, clamped to 5000..120000."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lease created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeterLease"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Lease renewed (leaseId given)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeterLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_ttl (ttlMs is not a number) or bad_lease (leaseId is not a string)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_lease: the leaseId is not a live lease (released, expired or never issued)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_leases: 8 live leases already exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dsp/meters/lease/{leaseId}": {
+      "delete": {
+        "tags": [
+          "PiSound DSP"
+        ],
+        "operationId": "releaseMeterLease",
+        "summary": "Release a meter lease now",
+        "description": "Releases the lease and its meter watcher at once; the meters are unsubscribed when no other lease or configured meter watch needs them. Sends UNSUBSCRIBE only.",
+        "parameters": [
+          {
+            "name": "leaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "released"
+                  ],
+                  "properties": {
+                    "released": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown_lease: not a live lease",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dsp/catalog": {
       "get": {
         "tags": [
@@ -14645,6 +14866,29 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MeterLease": {
+        "type": "object",
+        "required": [
+          "leaseId",
+          "expiresAt",
+          "ttlMs"
+        ],
+        "properties": {
+          "leaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ttlMs": {
+            "type": "integer",
+            "minimum": 5000,
+            "maximum": 120000
           }
         }
       },
