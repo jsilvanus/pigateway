@@ -150,3 +150,26 @@ test("PiSound UDP listener is skipped when PiSound is not active", async () => {
 
   await app.close();
 });
+
+test("PIGATEWAY_ECOSYSTEM_PROBES=off makes no health probe calls", async () => {
+  const probedUrls: string[] = [];
+  const tracker = new EcosystemTracker({
+    config: loadConfig({ PIGATEWAY_ECOSYSTEM_PROBES: "off" }),
+    eventBroker: new GatewayEventBroker(),
+    probeFetch: async (url) => {
+      probedUrls.push(url);
+      return true;
+    }
+  });
+  tracker.start();
+  await tracker.probeAll();
+  assert.equal(await tracker.shouldStartPisoundReceiver(), false);
+  tracker.stop();
+  assert.deepEqual(probedUrls, []);
+});
+
+test("PIGATEWAY_ECOSYSTEM_PROBES accepts only on or off", () => {
+  assert.equal(loadConfig({}).ecosystemProbes, true);
+  assert.equal(loadConfig({ PIGATEWAY_ECOSYSTEM_PROBES: "off" }).ecosystemProbes, false);
+  assert.throws(() => loadConfig({ PIGATEWAY_ECOSYSTEM_PROBES: "maybe" }), /must be on or off/);
+});

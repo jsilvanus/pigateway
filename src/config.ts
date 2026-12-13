@@ -97,6 +97,8 @@ export interface AppConfig {
   pitimerApiUrl?: string | undefined;
   pitimerApiKey?: string | undefined;
   ecosystemPollIntervalMs: number;
+  /** PIGATEWAY_ECOSYSTEM_PROBES=off stops all health probing of other services. Default on. */
+  ecosystemProbes?: boolean | undefined;
   radioRelayApiUrl?: string | undefined;
   radioRelayApiToken?: string | undefined;
   radioRelayStreamName: string;
@@ -312,6 +314,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const pinotifyApiUrl = urlWithScheme(env.PIGATEWAY_PINOTIFY_API_URL, "PIGATEWAY_PINOTIFY_API_URL", ["http:", "https:"]);
   const pitimerApiUrl = urlWithScheme(env.PIGATEWAY_PITIMER_API_URL, "PIGATEWAY_PITIMER_API_URL", ["http:", "https:"]);
   const ecosystemPollIntervalMs = validInteger(env.PIGATEWAY_ECOSYSTEM_POLL_INTERVAL_MS, 15000, 0, 3600000, "PIGATEWAY_ECOSYSTEM_POLL_INTERVAL_MS");
+  const ecosystemProbesRaw = (env.PIGATEWAY_ECOSYSTEM_PROBES ?? "on").trim().toLowerCase();
+  if (ecosystemProbesRaw !== "on" && ecosystemProbesRaw !== "off") {
+    throw new Error("PIGATEWAY_ECOSYSTEM_PROBES must be on or off");
+  }
+  const ecosystemProbes = ecosystemProbesRaw === "on";
 
   return {
     host,
@@ -398,6 +405,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pitimerApiUrl,
     pitimerApiKey: env.PIGATEWAY_PITIMER_API_KEY?.trim() || undefined,
     ecosystemPollIntervalMs,
+    ecosystemProbes,
     radioRelayApiUrl,
     radioRelayApiToken,
     radioRelayStreamName,

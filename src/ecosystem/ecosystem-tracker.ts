@@ -87,6 +87,7 @@ export class EcosystemTracker {
     this.#now = options.now ?? Date.now;
 
     this.#probeFetch = options.probeFetch ?? (async (url: string) => {
+      if (this.#config.ecosystemProbes === false) return false;
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(600) });
         return res.ok;
@@ -117,6 +118,7 @@ export class EcosystemTracker {
     if (this.#config.pisoundApiUrl) return true;
     if (this.#config.pisoundUdpPort === 0) return true;
 
+    if (this.#config.ecosystemProbes === false) return false;
     const probeUrl = `${this.#config.pisoundApiUrl ?? "http://127.0.0.1:3105"}/health`;
     const available = await this.#probeFetch(probeUrl);
     if (available) {
@@ -642,6 +644,7 @@ export class EcosystemTracker {
   }
 
   async probeAll(): Promise<EcosystemStatus> {
+    if (this.#config.ecosystemProbes === false) return this.getSummary();
     if (this.#probeInProgress) return this.getSummary();
     this.#probeInProgress = true;
 
@@ -703,6 +706,7 @@ export class EcosystemTracker {
 
   start(): void {
     if (this.#timer) return;
+    if (this.#config.ecosystemProbes === false) return;
     const intervalMs = this.#config.ecosystemPollIntervalMs;
     if (intervalMs > 0) {
       this.#timer = setInterval(() => {
