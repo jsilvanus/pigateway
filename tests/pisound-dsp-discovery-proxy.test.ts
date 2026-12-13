@@ -268,3 +268,83 @@ test("gateway: proxied shapes, query strings and body checks", async () => {
   assert.equal(calls.length, 5, "a bad body is not sent on");
   await app.close();
 });
+
+// DSP meter leases: read-only subscriptions, open to LAN, relay and viewer. Only DELETE releases (no POST release).
+const LEASE_CREATE = "/api/v1/dsp/meters/lease";
+const LEASE_RELEASE = "/api/v1/dsp/meters/lease/lease-1";
+
+test("UI allowlist: lease routes are not setup-class; POST and DELETE are viewer-ok, GET is a plain read", () => {
+  assert.equal(findUiRoute("GET", LEASE_CREATE)?.module, "pisound");
+  assert.equal(findUiRoute("GET", LEASE_CREATE)?.setup, undefined);
+  for (const [method, url] of [["POST", LEASE_CREATE], ["DELETE", LEASE_RELEASE]] as const) {
+    const rule = findUiRoute(method, url);
+    assert.equal(rule?.module, "pisound", `${method} ${url}`);
+    assert.equal(rule?.setup, undefined, `${method} ${url} is not setup-class`);
+    assert.equal(rule?.viewerOk, true, `${method} ${url} is open to viewers`);
+  }
+  assert.equal(findUiRoute("PUT", "/api/v1/dsp/watch")?.viewerOk, undefined, "other writes stay closed to viewers");
+});
+
+test("UI: lease create, status and release reach the forward on the relay and for a viewer", async () => {
+  const calls: string[] = [];
+  const forward = async (_rule: UiRouteRule, req: { method: string; url: string }) => {
+    calls.push(`${req.method} ${req.url}`);
+    return { statusCode: 200, contentType: "application/json", body: "{}" };
+  };
+  const viewerAuth: UiAuthAdapter = { ...createOpenAuth(), authenticate: () => ({ role: "viewer" }) as never };
+  for (const [role, auth] of [["relay", createOpenAuth()], ["lan", viewerAuth]] as const) {
+    const app = buildUiListener({ role: role === "relay" ? "relay" : "lan", auth, forward, logger });
+    assert.equal((await app.inject({ method: "GET", url: LEASE_CREATE })).statusCode, 200, `${role} GET`);
+    assert.equal((await app.inject({ method: "POST", url: LEASE_CREATE, payload: { ttlMs: 30000 } })).statusCode, 200, `${role} POST`);
+    assert.equal((await app.inject({ method: "DELETE", url: LEASE_RELEASE })).statusCode, 200, `${role} DELETE`);
+    // A viewer's other writes are still refused before the forward.
+    if (role === "lan") {
+      const refused = await app.inject({ method: "PUT", url: "/api/v1/dsp/watch", payload: { entries: [] } });
+      assert.equal(refused.statusCode, 403);
+    }
+    await app.close();
+  }
+  assert.deepEqual(calls, [
+    "GET /api/v1/dsp/meters/lease",
+    "POST /api/v1/dsp/meters/lease",
+    "DELETE /api/v1/dsp/meters/lease/lease-1",
+    "GET /api/v1/dsp/meters/lease",
+    "POST /api/v1/dsp/meters/lease",
+    "DELETE /api/v1/dsp/meters/lease/lease-1"
+  ]);
+});
+
+test("gateway: lease create, renew, status and release are proxied from anywhere with no role header", async () => {
+  const { calls, fetchFn } = fakePisound();
+  const app = gateway(fetchFn);
+  assert.equal((await call(app, "GET", LEASE_CREATE, { ip: REMOTE })).statusCode, 200);
+  assert.equal((await call(app, "POST", LEASE_CREATE, { ip: REMOTE, payload: { ttlMs: 30000 } })).statusCode, 200);
+  assert.equal((await call(app, "POST", LEASE_CREATE, { ip: REMOTE, payload: { leaseId: "lease-1" } })).statusCode, 200);
+  assert.equal((await call(app, "POST", LEASE_CREATE, { ip: REMOTE })).statusCode, 200, "create with no body");
+  assert.equal((await call(app, "DELETE", "/api/v1/dsp/meters/lease/a%20b", { ip: REMOTE })).statusCode, 200);
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.path}`),
+    [
+      "GET /api/v1/dsp/meters/lease",
+      "POST /api/v1/dsp/meters/lease",
+      "POST /api/v1/dsp/meters/lease",
+      "POST /api/v1/dsp/meters/lease",
+      "DELETE /api/v1/dsp/meters/lease/a%20b"
+    ]
+  );
+  assert.deepEqual(calls[1]?.body, { ttlMs: 30000 });
+  assert.deepEqual(calls[2]?.body, { leaseId: "lease-1" });
+  assert.equal(calls[3]?.body, undefined, "no body is sent when none is given");
+  for (const c of calls) assert.equal(c.headers["x-pisound-role"], undefined, `${c.method} ${c.path} must not carry a role`);
+  await app.close();
+});
+
+test("gateway: a non-object lease body is refused before it reaches pisound", async () => {
+  const { calls, fetchFn } = fakePisound();
+  const app = gateway(fetchFn);
+  const res = await call(app, "POST", LEASE_CREATE, { ip: REMOTE, payload: ["not", "an", "object"] });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.json().error.code, "invalid_request");
+  assert.equal(calls.length, 0);
+  await app.close();
+});
