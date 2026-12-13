@@ -1,0 +1,48 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import type { FastifyRequest } from "fastify";
+import { isIpWhitelisted } from "../ip-whitelist.js";
+
+/**
+ * Who is calling a pisound DSP route, decided by the gateway and never by a header a client sent.
+ *
+ * - `lan`: the call came in on the LAN. Either through the picontrol LAN UI listener (the in-process forward, see
+ *   ui-setup.ts, role "lan"), or straight to the gateway from an address in PIGATEWAY_AUTH_ALLOWED_HOSTS.
+ * - `admin`: the caller is an admin by the gateway's existing mechanism: a verified Tunnus token with the
+ *   picontrol-admin group (`user.isAdmin`, from oidc.ts), either as a Bearer token on the gateway or as an OIDC
+ *   session on the LAN UI listener. A PIN session is never admin.
+ *
+ * Writes need `lan`. The pisound role header is sent only for `lan && admin` (see pisound-routes.ts).
+ */
+export interface DspCaller {
+  lan: boolean;
+  admin: boolean;
+}
+
+/**
+ * Process-local secret that the picontrol UI forward adds to the requests it runs in-process. It is generated at
+ * start-up and never leaves this process, so a client calling the gateway port cannot produce it.
+ */
+export const UI_FORWARD_HEADER = "x-pigateway-ui-forward";
+export const UI_FORWARD_TOKEN = randomBytes(32).toString("hex");
+
+/** The picontrol UI forward marks its in-process calls with the secret, the listener role and (for admins) "1". */
+export const UI_ROLE_HEADER = "x-pigateway-ui-role";
+export const UI_ADMIN_HEADER = "x-pigateway-ui-admin";
+
+function fromUiForward(request: FastifyRequest): boolean {
+  const given = request.headers[UI_FORWARD_HEADER];
+  if (typeof given !== "string") return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(UI_FORWARD_TOKEN);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function dspCaller(request: FastifyRequest, authAllowedHosts?: string[]): DspCaller {
+  if (fromUiForward(request)) {
+    const lan = request.headers[UI_ROLE_HEADER] === "lan";
+    return { lan, admin: lan && request.headers[UI_ADMIN_HEADER] === "1" };
+  }
+  // Direct call to the gateway: the LAN is the address allow-list; admin comes from the Tunnus token the auth hook verified.
+  const user = (request as unknown as { user?: { isAdmin?: boolean } }).user;
+  return { lan: isIpWhitelisted(request.ip, authAllowedHosts), admin: user?.isAdmin === true };
+}
