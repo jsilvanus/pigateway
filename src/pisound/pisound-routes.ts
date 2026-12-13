@@ -1,5 +1,6 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PiSoundClient, PiSoundResponse } from "./client.js";
+import { dspCaller, type DspCaller } from "./dsp-caller.js";
 
 /** Sends pisound's answer as it came: its status (202 proposal, 403 dsp_write_disabled, 409, 410 ...) and its body. */
 function sendUpstream(reply: FastifyReply, res: PiSoundResponse<unknown>) {
@@ -22,10 +23,33 @@ async function forward(reply: FastifyReply, call: () => Promise<PiSoundResponse<
 
 const invalid = (reply: FastifyReply, message: string) => reply.code(400).send({ error: { code: "invalid_request", message } });
 
+/** Query string of a request as URLSearchParams, keeping only single string values. */
+function stringQuery(query: unknown): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries((query ?? {}) as Record<string, unknown>)) {
+    if (typeof value === "string") params.set(key, value);
+  }
+  return params;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
 export function registerSoundRoutes(
   app: FastifyInstance,
-  { client }: { client: PiSoundClient }
+  { client, authAllowedHosts }: { client: PiSoundClient; authAllowedHosts?: string[] | undefined }
 ): void {
+  /** DSP writes from the discovery bites: LAN only, like the gate toggles. Returns the refusal, or null when allowed. */
+  const lanOnly = (request: FastifyRequest, reply: FastifyReply): DspCaller | null => {
+    const caller = dspCaller(request, authAllowedHosts);
+    if (!caller.lan) {
+      void reply.code(403).send({ error: { code: "lan_only", message: "DSP writes are only accepted on the LAN" } });
+      return null;
+    }
+    return caller;
+  };
+  /** The role header pisound needs for editable changes: sent only for a verified admin on the LAN. */
+  const roleFor = (caller: DspCaller) => (caller.admin ? { role: "admin" as const } : {});
+
   // 1. Multi-mix management: List all configured mixes and master levels
   app.get("/api/v1/mixes", async (_request, reply) => forward(reply, () => client.getMixes()));
 
@@ -144,4 +168,49 @@ export function registerSoundRoutes(
   app.get("/api/v1/dsp/outputs", async (_request, reply) => forward(reply, () => client.getDspOutputs()));
   app.get("/api/v1/dsp/sakasti", async (_request, reply) => forward(reply, () => client.getDspSakasti()));
   app.get("/api/v1/dsp/inputs/video", async (_request, reply) => forward(reply, () => client.getDspVideoInputs()));
+
+  // 19. DSP discovery reads: catalog, drift, sweep state and watch config. Read only; open to whoever may read DSP values.
+  app.get<{ Querystring: Record<string, string> }>("/api/v1/dsp/catalog", async (request, reply) =>
+    forward(reply, () => client.getDspCatalog(stringQuery(request.query)))
+  );
+  app.get<{ Params: { id: string } }>("/api/v1/dsp/catalog/:id", async (request, reply) =>
+    forward(reply, () => client.getDspCatalogPoint(request.params.id))
+  );
+  app.get<{ Querystring: Record<string, string> }>("/api/v1/dsp/drift", async (request, reply) =>
+    forward(reply, () => client.getDspDrift(stringQuery(request.query)))
+  );
+  app.get<{ Params: { id: string } }>("/api/v1/dsp/sweep/:id", async (request, reply) =>
+    forward(reply, () => client.getDspSweep(request.params.id))
+  );
+  app.get("/api/v1/dsp/watch", async (_request, reply) => forward(reply, () => client.getDspWatch()));
+
+  // 20. DSP discovery writes: LAN only (403 lan_only otherwise). Only a LAN admin sends the role header, which
+  // pisound needs for changing editable; a client's own x-pisound-role is never copied (the client builds its headers).
+  app.put<{ Body: unknown }>("/api/v1/dsp/watch", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    if (!isObject(request.body)) return invalid(reply, "Body must be a JSON object (the watch config)");
+    return forward(reply, () => client.setDspWatch(request.body, roleFor(caller)));
+  });
+
+  app.patch<{ Params: { target: string }; Body: unknown }>("/api/v1/dsp/watch/:target", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    if (!isObject(request.body)) return invalid(reply, "Body must be a JSON object (the watch fields to change)");
+    return forward(reply, () => client.patchDspWatchPoint(request.params.target, request.body, roleFor(caller)));
+  });
+
+  app.post<{ Body: unknown }>("/api/v1/dsp/sweep", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    if (!isObject(request.body)) return invalid(reply, "Body must be a JSON object (the sweep selection)");
+    return forward(reply, () => client.startDspSweep(request.body));
+  });
+
+  app.post<{ Params: { id: string }; Body: unknown }>("/api/v1/dsp/points/:id", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    if (!isObject(request.body)) return invalid(reply, "Body must be a JSON object (the proposed value)");
+    return forward(reply, () => client.proposeDspPoint(request.params.id, request.body, roleFor(caller)));
+  });
 }

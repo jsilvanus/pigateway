@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import { buildUiListener, createPinAuth, withTrustedAddresses, withOidcAuth, type ForwardedResponse, type UiEventOpen, type UiForward, type UiMethod, type UiRole, type UiRouteRule } from "./ui-listener.js";
 import { OidcVerifier } from "../auth/oidc.js";
+import { UI_ADMIN_HEADER, UI_FORWARD_HEADER, UI_FORWARD_TOKEN, UI_ROLE_HEADER } from "../pisound/dsp-caller.js";
 
 export interface UiListenerSpec {
   role: UiRole;
@@ -21,7 +22,7 @@ function notConfigured(module: string): ForwardedResponse {
  * never reaches the browser). pitube is an upstream service, reached over HTTP with its own token.
  */
 export function createUiForward(app: FastifyInstance, config: AppConfig): UiForward {
-  return async (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole }): Promise<ForwardedResponse> => {
+  return async (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean }): Promise<ForwardedResponse> => {
     const payload = request.body === undefined ? undefined : JSON.stringify(request.body);
     if (rule.module === "pitube" && !rule.path.startsWith("/api/v1/youtube/")) {
       if (!config.pitubeApiUrl) return notConfigured("pitube");
@@ -46,6 +47,11 @@ export function createUiForward(app: FastifyInstance, config: AppConfig): UiForw
     if (payload !== undefined) headers["content-type"] = "application/json";
     // The route handlers that depend on who is asking (running an action list) read this. It is set here, from the listener.
     if (request.role) headers["x-ui-role"] = request.role;
+    // Proof that this call came from the UI forward (the secret never leaves this process), with the listener role and
+    // admin flag the DSP routes need. A client cannot send these: the headers above are built here, from scratch.
+    headers[UI_FORWARD_HEADER] = UI_FORWARD_TOKEN;
+    if (request.role) headers[UI_ROLE_HEADER] = request.role;
+    if (request.admin) headers[UI_ADMIN_HEADER] = "1";
     const res = await app.inject({ method: request.method, url: request.url, headers, ...(payload !== undefined ? { payload } : {}) });
     // rawPayload keeps binary answers (frames, pictures) as bytes; a string would corrupt them.
     return { statusCode: res.statusCode, contentType: String(res.headers["content-type"] ?? JSON_TYPE), body: res.rawPayload };

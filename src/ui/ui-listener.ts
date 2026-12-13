@@ -154,6 +154,17 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "GET", path: "/api/v1/dsp/outputs", module: "pisound" },
   { method: "GET", path: "/api/v1/dsp/sakasti", module: "pisound" },
   { method: "GET", path: "/api/v1/dsp/inputs/video", module: "pisound" },
+  // pisound DSP discovery: reads for whoever may read DSP values; writes (watch config, sweep start, point propose) are
+  // setup-class, so the LAN listener only. Changing an editable point also needs an admin (set by the gateway, see dsp-caller.ts).
+  { method: "GET", path: "/api/v1/dsp/catalog", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/catalog/:id", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/drift", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/sweep/:id", module: "pisound" },
+  { method: "GET", path: "/api/v1/dsp/watch", module: "pisound" },
+  { method: "PUT", path: "/api/v1/dsp/watch", module: "pisound", setup: true },
+  { method: "PATCH", path: "/api/v1/dsp/watch/:target", module: "pisound", setup: true },
+  { method: "POST", path: "/api/v1/dsp/sweep", module: "pisound", setup: true },
+  { method: "POST", path: "/api/v1/dsp/points/:id", module: "pisound", setup: true },
 
   // pitally lights
   { method: "GET", path: "/api/v1/lights", module: "pitally" },
@@ -625,7 +636,7 @@ export interface ForwardedResponse {
 }
 
 /** Runs an allowlisted request: in-process for gateway routes, over HTTP for upstream modules (pitube). */
-export type UiForward = (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole }) => Promise<ForwardedResponse>;
+export type UiForward = (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean }) => Promise<ForwardedResponse>;
 
 /** Event types the picontrol UI may receive. Transcripts, rundown, world state, perception and tracking are left out. */
 export const UI_EVENT_TYPES = ["camera", "matrix", "encoder", "atem", "youtube", "pivoice", "pivoice-activity", "pisound", "ecosystem"] as const;
@@ -668,7 +679,7 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       .code(204)
       .header("Access-Control-Allow-Origin", allowed)
       .header("Access-Control-Allow-Credentials", "true")
-      .header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+      .header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
       .header("Access-Control-Allow-Headers", "Content-Type, Authorization")
       .header("Access-Control-Max-Age", "600")
       .header("Vary", "Origin")
@@ -750,7 +761,7 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
 
   // Module routes. Anything not on the allowlist answers 404, so the listener does not describe the gateway.
   app.route({
-    method: ["GET", "POST", "PUT", "DELETE"],
+    method: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     url: "/api/v1/*",
     handler: async (request, reply) => {
       const rule = findUiRoute(request.method, request.url);
@@ -765,7 +776,9 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       if ((rule.setup || rule.lanOnly) && session.role !== "lan") {
         return reply.code(403).send({ error: { code: "SETUP_NOT_ON_THIS_LISTENER", message: "Setup is not available through the internet relay" } });
       }
-      const forwarded = await options.forward(rule, { method: request.method as UiMethod, url: request.url, body: request.body, role: session.role });
+      // admin: an OIDC picontrol-admin session on the LAN listener. A PIN session is never admin.
+      const admin = session.role === "lan" && session.user?.isAdmin === true;
+      const forwarded = await options.forward(rule, { method: request.method as UiMethod, url: request.url, body: request.body, role: session.role, admin });
       return reply.code(forwarded.statusCode).type(forwarded.contentType).send(forwarded.body);
     }
   });

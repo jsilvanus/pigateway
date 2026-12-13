@@ -14,6 +14,11 @@ export interface PiSoundResponse<T = unknown> {
   body: T;
 }
 
+/** Per-call options. `role: "admin"` sends x-pisound-role: admin; the gateway sets it only for an admin it has verified. */
+export interface PiSoundCallOptions {
+  role?: "admin" | undefined;
+}
+
 export class PiSoundClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
@@ -36,18 +41,24 @@ export class PiSoundClient {
    * included). Throws only when pisound is not configured or cannot be reached.
    */
   async requestWithStatus<T = unknown>(
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,
-    timeoutMs = 5000
+    timeoutMs = 5000,
+    options: PiSoundCallOptions = {}
   ): Promise<PiSoundResponse<T>> {
     if (!this.#baseUrl) {
       throw Object.assign(new Error("PiSound is not configured"), { statusCode: 503, code: "SOUND_NOT_CONFIGURED" });
     }
+    // Only the headers built here are sent. Nothing a client sent to the gateway is copied, so a client cannot set
+    // x-pisound-role. The role header is set from the gateway's own check (see dsp-caller.ts) and only for "admin".
     const headers: Record<string, string> = {
       accept: "application/json",
       ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {})
     };
+    if (options.role === "admin") {
+      headers["x-pisound-role"] = "admin";
+    }
     if (body !== undefined) {
       headers["content-type"] = "application/json";
     }
@@ -77,7 +88,7 @@ export class PiSoundClient {
 
   /** Like requestWithStatus, but throws on any non-2xx answer (for callers that only want the body). */
   async request<T = unknown>(
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,
     timeoutMs = 5000
@@ -188,4 +199,49 @@ export class PiSoundClient {
   getDspVideoInputs() {
     return this.requestWithStatus("GET", "/api/v1/dsp/inputs/video");
   }
+
+  // DSP discovery: catalog, drift and sweep reads (open like the other DSP reads), watch config and proposals.
+  // Writes (watch PUT/PATCH, sweep start, point propose) are LAN-only at the gateway, see pisound-routes.ts.
+
+  getDspCatalog(query: URLSearchParams) {
+    return this.requestWithStatus("GET", withQuery("/api/v1/dsp/catalog", query));
+  }
+
+  getDspCatalogPoint(id: string) {
+    return this.requestWithStatus("GET", `/api/v1/dsp/catalog/${encodeURIComponent(id)}`);
+  }
+
+  getDspDrift(query: URLSearchParams) {
+    return this.requestWithStatus("GET", withQuery("/api/v1/dsp/drift", query));
+  }
+
+  startDspSweep(body: unknown) {
+    return this.requestWithStatus("POST", "/api/v1/dsp/sweep", body, 5000);
+  }
+
+  getDspSweep(id: string) {
+    return this.requestWithStatus("GET", `/api/v1/dsp/sweep/${encodeURIComponent(id)}`);
+  }
+
+  getDspWatch() {
+    return this.requestWithStatus("GET", "/api/v1/dsp/watch");
+  }
+
+  setDspWatch(body: unknown, options: PiSoundCallOptions) {
+    return this.requestWithStatus("PUT", "/api/v1/dsp/watch", body, 5000, options);
+  }
+
+  patchDspWatchPoint(target: string, body: unknown, options: PiSoundCallOptions) {
+    return this.requestWithStatus("PATCH", `/api/v1/dsp/watch/${encodeURIComponent(target)}`, body, 5000, options);
+  }
+
+  proposeDspPoint(id: string, body: unknown, options: PiSoundCallOptions) {
+    return this.requestWithStatus("POST", `/api/v1/dsp/points/${encodeURIComponent(id)}`, body, 5000, options);
+  }
+}
+
+/** Appends a query string when there is one. */
+function withQuery(path: string, query: URLSearchParams): string {
+  const qs = query.toString();
+  return qs ? `${path}?${qs}` : path;
 }

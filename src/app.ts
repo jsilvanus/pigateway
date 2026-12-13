@@ -814,7 +814,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
       { app: "pitube", url: config.pitubeApiUrl, token: config.pitubeApiToken }
     ]
   });
-  registerSoundRoutes(app, { client: pisoundClient });
+  registerSoundRoutes(app, { client: pisoundClient, authAllowedHosts: config.authAllowedHosts });
   registerTallyRoutes(app, { client: pitallyClient });
   registerMatrixProxyRoutes(app, { client: pimatrixClient });
   registerGraphicsRoutes(app, { client: pigraphicsClient });
