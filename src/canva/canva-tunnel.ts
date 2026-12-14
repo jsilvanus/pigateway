@@ -5,6 +5,7 @@ import type { CanvaService } from "./canva-service.js";
 import { CanvaTeamNotAllowed, type CanvaUserAuth } from "./canva-user-auth.js";
 import { effectiveRights, hasRight, rightsForGroups, type GroupRights, type Level } from "../auth/rights.js";
 import { peekIssuer, TunnusAuthError, type TunnusVerifier } from "../auth/tunnus.js";
+import { relayTunnusEvent, TUNNUS_HOOK_PATH, verifyTunnusSignature, type TunnusHookRelay } from "../tunnus/subject-hook.js";
 
 /** Who a request is, once it has passed the listener's auth. Tunnus sessions carry rights from groups; keys and Canva user tokens are full access as before. */
 export interface CanvaSession {
@@ -57,6 +58,8 @@ const ROUTE_LEVEL: Record<string, Level | ((body: unknown) => Level)> = {
 
 export interface CanvaTunnelConfig {
   apiKey?: string | undefined;
+  /** Tunnus subject events: the signing secret and where verified events go (piprogram). Optional. */
+  tunnusHook?: CanvaTunnelHook | undefined;
   /** Browser origins allowed to call the listener (the Canva app's origin). Nothing else gets CORS headers. */
   corsOrigins?: string[] | undefined;
   /** Accepts a Canva user token (a JWT) from an allowed team instead of the shared key. Optional. */
@@ -85,6 +88,11 @@ function sameKey(given: string | undefined, expected: string): boolean {
  * ignores the allowed-hosts list and forwarded headers: every request (reads too) needs the API key, and
  * without a key configured it answers 503. It shares the CanvaService and routes with the main app.
  */
+export interface CanvaTunnelHook {
+  secret: string;
+  relay: TunnusHookRelay;
+}
+
 export function buildCanvaTunnelApp(
   config: CanvaTunnelConfig,
   service: CanvaService,
@@ -95,7 +103,39 @@ export function buildCanvaTunnelApp(
   const allowedOrigins = new Set(config.corsOrigins ?? []);
   const originFor = (origin: string | undefined): string | null => (origin && allowedOrigins.has(origin) ? origin : null);
 
+  // Tunnus subject events: the body is kept raw for the signature check, and the route has its own
+  // authentication (the HMAC), so it skips the key gate below.
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => {
+    (request as { rawBody?: string }).rawBody = body as string;
+    try {
+      done(null, body === "" ? undefined : JSON.parse(body as string));
+    } catch (err) {
+      done(err as Error, undefined);
+    }
+  });
+
+  if (config.tunnusHook) {
+    const hook = config.tunnusHook;
+    app.post(TUNNUS_HOOK_PATH, async (request, reply) => {
+      const raw = (request as { rawBody?: string }).rawBody ?? "";
+      const verdict = verifyTunnusSignature(request.headers["x-tunnus-signature"] as string | undefined, raw, hook.secret);
+      if (!verdict.ok) {
+        request.log.warn({ event: "tunnus_hook_refused", reason: verdict.reason }, "Tunnus event refused");
+        return reply.code(401).send({ error: { code: "BAD_SIGNATURE", message: "The signature is missing or does not match" } });
+      }
+      try {
+        const status = await relayTunnusEvent(hook.relay, raw);
+        request.log.info({ event: "tunnus_hook_relayed", status }, "Tunnus event relayed to piprogram");
+        return reply.code(status >= 200 && status < 300 ? 202 : 502).send({ relayed: status });
+      } catch (err) {
+        request.log.error({ event: "tunnus_hook_relay_failed", err: err instanceof Error ? err.message : String(err) }, "Tunnus relay failed");
+        return reply.code(502).send({ error: { code: "RELAY_FAILED", message: "piprogram could not be reached" } });
+      }
+    });
+  }
+
   app.addHook("onRequest", async (request, reply) => {
+    if (request.url.split("?")[0] === TUNNUS_HOOK_PATH) return;
     const allowed = originFor(request.headers.origin);
     if (request.method === "OPTIONS") {
       if (!allowed) return reply.code(403).send();

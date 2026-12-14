@@ -32,6 +32,8 @@ export interface AppConfig {
   pimatrixApiKey?: string | undefined;
   piprogramApiUrl?: string | undefined;
   piprogramApiKey?: string | undefined;
+  /** Signing secret of the Tunnus subject-event webhook (PIGATEWAY_TUNNUS_WEBHOOK_SECRET). */
+  tunnusWebhookSecret?: string | undefined;
   canvaDownloadHosts?: string[] | undefined;
   /** Port of the Canva-only listener on 127.0.0.1 (PIGATEWAY_CANVA_TUNNEL_PORT); unset = off. */
   canvaTunnelPort?: number | undefined;
@@ -360,6 +362,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     picontrolUrl: urlWithScheme(env.PIGATEWAY_PICONTROL_URL, "PIGATEWAY_PICONTROL_URL", ["http:", "https:"]),
     piprogramApiUrl,
     piprogramApiKey: env.PIGATEWAY_PIPROGRAM_API_KEY?.trim() || undefined,
+    tunnusWebhookSecret: env.PIGATEWAY_TUNNUS_WEBHOOK_SECRET?.trim() || undefined,
     canvaDownloadHosts: list(env.PIGATEWAY_CANVA_DOWNLOAD_HOSTS),
     canvaTunnelPort: env.PIGATEWAY_CANVA_TUNNEL_PORT?.trim() ? validPort(env.PIGATEWAY_CANVA_TUNNEL_PORT, 3010, "PIGATEWAY_CANVA_TUNNEL_PORT") : undefined,
     canvaTunnelCorsOrigins: list(env.PIGATEWAY_CANVA_TUNNEL_CORS_ORIGINS),
