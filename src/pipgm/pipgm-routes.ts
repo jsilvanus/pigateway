@@ -252,11 +252,12 @@ export function registerPiPgmRoutes(app: FastifyInstance, options: { client: PiP
     return handle(() => client.getHymnals(), reply);
   });
 
-  const withCreator = (request: { user?: { email?: string; name?: string } }, body: unknown): unknown => {
-    const authCreator = request.user?.email || request.user?.name;
-    if (!authCreator || typeof body !== "object" || body === null || Array.isArray(body)) return body;
-    const record = body as Record<string, unknown>;
-    return record.creator === undefined ? { ...record, creator: authCreator } : body;
+  const withCreator = (request: { user?: { sub?: string } }, body: unknown): unknown => {
+    const authCreator = request.user?.sub;
+    if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
+    // The creator is the verified Tunnus subject only. A creator sent in the body is dropped.
+    const { creator: _ignoredCreator, ...record } = body as Record<string, unknown>;
+    return authCreator ? { ...record, creator: authCreator } : record;
   };
 
   app.post("/api/v1/pipgm/items/hymn", async (request, reply) => {
