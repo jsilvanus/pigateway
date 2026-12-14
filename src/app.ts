@@ -405,6 +405,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   });
   const actionListStore = new ActionListStore({ dir: config.actionListDir });
   const canvaRouteOptions: CanvaRoutesOptions = {
+    graphicsPush: (body: unknown) => pigraphicsClient.canvaPush(body),
     actionLists: { store: actionListStore, picontrolUrl: config.picontrolUrl },
     routeMatrix: (input, output) => matrix.route(input, output, config.mode),
     matrixRoutes: () => ({ ...matrix.state.routes }),
