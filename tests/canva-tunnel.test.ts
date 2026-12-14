@@ -104,3 +104,28 @@ test("request log names the sign-in method and rights, never the token", async (
   assert.ok(!all.includes("secret-token-value") && !all.includes("shared-key-123"));
   await app.close();
 });
+
+test("canva tunnel: PiGraphics push is served with the key and forwarded without a client-named creator", async () => {
+  const forwarded: unknown[] = [];
+  const app = buildCanvaTunnelApp(
+    { apiKey: "secret" },
+    service(),
+    { graphicsPush: async (body) => { forwarded.push(body); return { ok: true }; } },
+    quiet
+  );
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/v1/graphics/canva/push",
+    headers: { authorization: "Bearer secret" },
+    payload: { title: "Ilmoitus", imageUrl: "https://x.example/a.png", movement: "cut", creator: "someone@example.org" }
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(forwarded, [{ title: "Ilmoitus", imageUrl: "https://x.example/a.png", movement: "cut" }]);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/graphics/canva/push", payload: {} })).statusCode, 401, "still needs the key");
+});
+
+test("canva tunnel: PiGraphics push answers 404 when PiGraphics is not configured", async () => {
+  const app = buildCanvaTunnelApp({ apiKey: "secret" }, service(), {}, quiet);
+  const res = await app.inject({ method: "POST", url: "/api/v1/graphics/canva/push", headers: { authorization: "Bearer secret" }, payload: {} });
+  assert.equal(res.statusCode, 404);
+});

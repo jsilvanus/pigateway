@@ -51,6 +51,7 @@ const ROUTE_LEVEL: Record<string, Level | ((body: unknown) => Level)> = {
   "GET /api/v1/canva/tasks/:taskId": "read",
   "GET /api/v1/canva/action-lists/:id": "read",
   "POST /api/v1/canva/push": "write",
+  "POST /api/v1/graphics/canva/push": "write",
   "POST /api/v1/canva/action-lists": actionListLevel,
   "POST /api/v1/canva/setup": "operate",
   "POST /api/v1/canva/control": "operate"
@@ -225,5 +226,22 @@ export function buildCanvaTunnelApp(
   });
 
   registerCanvaRoutes(app, service, routeOptions);
+
+  // PiGraphics (ATEM) graphics from Canva, reached through the same tunnel as the program push. Creator handling is
+  // the same as /api/v1/canva/push: the client never names the creator; a Tunnus sign-in gives the subject.
+  app.post("/api/v1/graphics/canva/push", async (request, reply) => {
+    if (!routeOptions.graphicsPush) {
+      return reply.code(404).send({ error: { code: "NOT_CONFIGURED", message: "PiGraphics is not configured on this gateway" } });
+    }
+    const { creator: _ignoredCreator, ...body } = (request.body ?? {}) as Record<string, unknown>;
+    const session = request.canvaSession;
+    const authCreator = session?.auth === "tunnus" && session.sub ? session.sub : undefined;
+    try {
+      const result = await routeOptions.graphicsPush(authCreator ? { ...body, creator: authCreator } : body);
+      return reply.code(200).send(result);
+    } catch (error) {
+      return reply.code(502).send({ error: { code: "GRAPHICS_UNAVAILABLE", message: error instanceof Error ? error.message : String(error) } });
+    }
+  });
   return app;
 }
