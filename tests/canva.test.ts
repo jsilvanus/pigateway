@@ -175,7 +175,27 @@ test("canva push: useAt is passed to piprogram's item, a bad value is refused", 
   }
 });
 
-test("canva push: normalizes tags and forwards creator and datetime/createdAt to piprogram", async () => {
+test("canva push: a client-supplied creator is ignored, and a name or email is never stored", async () => {
+  const env = fakeEnvironment();
+  const app = Fastify();
+  app.addHook("onRequest", async (request) => {
+    request.canvaSession = { auth: "canva-user", sub: "canva-9", brandId: "b1", rights: new Set(["canva:write"]) };
+  });
+  registerCanvaRoutes(app, new CanvaService({ piprogramUrl: "http://pg", fetchFn: env.fetchFn, pollMs: 1 }));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/v1/canva/push",
+    payload: { pages: [{ url: "https://export.canva.com/a.png" }], creator: "someone@example.org" }
+  });
+  assert.equal(res.statusCode, 202);
+  const task = res.json();
+  assert.equal(task.creator, undefined);
+  await untilDone(app, task.taskId);
+  const created = env.calls.find((c) => c.path === "/api/v1/pipgm/items/canva")!;
+  assert.equal((created.body as { creator?: string }).creator, undefined);
+});
+
+test("canva push: normalizes tags, uses the Tunnus subject as creator and forwards datetime/createdAt", async () => {
   const env = fakeEnvironment();
   const app = Fastify();
   app.addHook("onRequest", async (request) => {
@@ -196,13 +216,13 @@ test("canva push: normalizes tags and forwards creator and datetime/createdAt to
   assert.equal(res.statusCode, 202);
   const task = res.json();
   assert.deepEqual(task.tags, ["messu", "adventti"]);
-  assert.equal(task.creator, "olli@riihimaenseurakunta.fi");
+  assert.equal(task.creator, "u1");
   assert.equal(task.createdAt, "2026-12-06T09:30:00.000Z");
 
   await untilDone(app, task.taskId);
   const created = env.calls.find((c) => c.path === "/api/v1/pipgm/items/canva")!;
   assert.deepEqual((created.body as { tags: string[] }).tags, ["messu", "adventti"]);
-  assert.equal((created.body as { creator: string }).creator, "olli@riihimaenseurakunta.fi");
+  assert.equal((created.body as { creator: string }).creator, "u1");
   assert.equal((created.body as { createdAt: string }).createdAt, "2026-12-06T09:30:00.000Z");
 
   assert.equal((await app.inject({ method: "POST", url: "/api/v1/canva/push", payload: { pages: page, tags: "bad" } })).statusCode, 422);

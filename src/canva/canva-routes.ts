@@ -61,10 +61,11 @@ export function registerCanvaRoutes(app: FastifyInstance, service: CanvaService,
     };
   }>("/api/v1/canva/push", async (request, reply) => {
     try {
-      const body = request.body ?? {};
+      // The client never names the creator. Only a Tunnus sign-in gives one, and it is the
+      // Tunnus subject, never a name or an email. Any creator in the body is dropped.
+      const { creator: _ignoredCreator, ...body } = request.body ?? {};
       const session = request.canvaSession;
-      const oidcUser = (request as unknown as { user?: { email?: string; name?: string } }).user;
-      const authCreator = session?.email || session?.name || oidcUser?.email || oidcUser?.name;
+      const authCreator = session?.auth === "tunnus" && session.sub ? session.sub : undefined;
       const { task } = service.start({
         ...body,
         ...(authCreator ? { creator: authCreator } : {})
