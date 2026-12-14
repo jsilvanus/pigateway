@@ -421,7 +421,12 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
       if (groupRights.size === 0) throw new Error("PIGATEWAY_CANVA_OIDC=true needs PIGATEWAY_OIDC_GROUP_RIGHTS");
       tunnus = { verifier: createTunnusVerifier({ issuer: config.oidcIssuer, audience: config.oidcAudience, jwksCacheFile: config.oidcJwksCacheFile }), groupRights };
     }
-    const tunnel = buildCanvaTunnelApp({ apiKey: config.apiKey, allowApiKey: config.canvaApiKeyFallback, tunnus, corsOrigins: config.canvaTunnelCorsOrigins, userAuth }, canvaService, canvaRouteOptions, app.log);
+    // Tunnus subject events are relayed to piprogram only when both the secret and the piprogram URL are set.
+    const tunnusHook =
+      config.tunnusWebhookSecret && config.piprogramApiUrl
+        ? { secret: config.tunnusWebhookSecret, relay: { url: `${config.piprogramApiUrl.replace(/\/+$/, "")}/api/v1/tunnus/events`, apiKey: config.piprogramApiKey } }
+        : undefined;
+    const tunnel = buildCanvaTunnelApp({ apiKey: config.apiKey, allowApiKey: config.canvaApiKeyFallback, tunnus, corsOrigins: config.canvaTunnelCorsOrigins, userAuth, tunnusHook }, canvaService, canvaRouteOptions, app.log);
     app.decorate("canvaTunnel", tunnel);
     app.addHook("onClose", async () => {
       await tunnel.close();
