@@ -74,6 +74,9 @@ import { PiAgentClient } from "./piagent/client.js";
 import { registerAgentRoutes } from "./piagent/agent-routes.js";
 import { PiNotifyClient } from "./notify/client.js";
 import { RulesEngine, systemClock } from "./rules/engine.js";
+import { RuleStore } from "./rules/store.js";
+import { AuditLog } from "./rules/audit.js";
+import { RulesService } from "./rules/service.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
 import { registerTimerRoutes } from "./timer/timer-routes.js";
@@ -488,18 +491,38 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerWorldStateRoutes(app, worldStateAggregator);
   (app as unknown as { worldStateAggregator: WorldStateAggregator }).worldStateAggregator = worldStateAggregator;
 
-  // Event rules run only when PIGATEWAY_RULES_DIR is set. Rules are in memory for now (persistence comes later).
+  // Event rules run only when PIGATEWAY_RULES_DIR is set. Rules, temporary disables and the audit log live in that dir.
   if (config.rulesDir) {
+    const ruleStore = new RuleStore(config.rulesDir);
+    const ruleAudit = new AuditLog(config.rulesDir, { logger: app.log });
+    let rulesService: RulesService | undefined;
     const rulesEngine = new RulesEngine({
       broker: eventBroker,
       clock: systemClock,
       notify: { send: (contact, subject, body) => pinotifyClient.send({ contact, subject, body }) },
       ctxWorld: () => worldStateAggregator.get(),
       logger: app.log,
-      onAudit: (entry) => app.log.info({ event: "rules_audit", component: "rules", ...entry }, "rule audit")
+      onAudit: (entry) => {
+        ruleAudit.append(entry);
+        app.log.info({ event: "rules_audit", component: "rules", ruleId: entry.ruleId, kind: entry.kind }, `rule ${entry.ruleId}: ${entry.kind}`);
+        rulesService?.onEngineAudit(entry);
+      }
     });
+    rulesService = new RulesService({ engine: rulesEngine, store: ruleStore, logger: app.log });
+    const started = rulesService.start();
+    for (const problem of started.problems) {
+      app.log.warn({ event: "rules_load_problem", component: "rules", file: problem.file, errors: problem.errors }, "rule file skipped");
+    }
+    if (started.stateError !== undefined) {
+      app.log.warn({ event: "rules_load_problem", component: "rules", file: "rules-state.json", errors: [started.stateError] }, "temporary disables not restored");
+    }
+    app.log.info({ event: "rules_loaded", component: "rules", loaded: started.loaded, restoredDisables: started.restoredDisables }, "rules loaded");
     app.addHook("onClose", async () => rulesEngine.dispose());
-    (app as unknown as { rulesEngine: RulesEngine }).rulesEngine = rulesEngine;
+    const ruleDecor = app as unknown as { rulesEngine: RulesEngine; ruleStore: RuleStore; ruleAudit: AuditLog; rulesService: RulesService };
+    ruleDecor.rulesEngine = rulesEngine;
+    ruleDecor.ruleStore = ruleStore;
+    ruleDecor.ruleAudit = ruleAudit;
+    ruleDecor.rulesService = rulesService;
   }
   (app as unknown as { rundownStore: RundownStore }).rundownStore = rundownStore;
 
