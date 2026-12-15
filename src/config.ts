@@ -76,6 +76,8 @@ export interface AppConfig {
   pirundownApiUrl?: string | undefined;
   /** Where saved action lists are kept (PIGATEWAY_ACTION_LIST_DIR); unset = memory only. */
   actionListDir?: string | undefined;
+  /** Directory for event-rule files (PIGATEWAY_RULES_DIR); unset = rules engine off. */
+  rulesDir?: string | undefined;
   /** Base URL of picontrol, for the run link of an action list (PIGATEWAY_PICONTROL_URL). */
   picontrolUrl?: string | undefined;
   pirundownDesignerApiUrl?: string | undefined;
@@ -359,6 +361,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pimatrixApiUrl,
     pimatrixApiKey: env.PIGATEWAY_PIMATRIX_API_KEY?.trim() || undefined,
     actionListDir: env.PIGATEWAY_ACTION_LIST_DIR?.trim() || undefined,
+    rulesDir: env.PIGATEWAY_RULES_DIR?.trim() || undefined,
     picontrolUrl: urlWithScheme(env.PIGATEWAY_PICONTROL_URL, "PIGATEWAY_PICONTROL_URL", ["http:", "https:"]),
     piprogramApiUrl,
     piprogramApiKey: env.PIGATEWAY_PIPROGRAM_API_KEY?.trim() || undefined,

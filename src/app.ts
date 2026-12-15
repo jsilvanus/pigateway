@@ -73,6 +73,7 @@ import { registerStorageRoutes } from "./storage/storage-routes.js";
 import { PiAgentClient } from "./piagent/client.js";
 import { registerAgentRoutes } from "./piagent/agent-routes.js";
 import { PiNotifyClient } from "./notify/client.js";
+import { RulesEngine, systemClock } from "./rules/engine.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
 import { registerTimerRoutes } from "./timer/timer-routes.js";
@@ -486,6 +487,20 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   });
   registerWorldStateRoutes(app, worldStateAggregator);
   (app as unknown as { worldStateAggregator: WorldStateAggregator }).worldStateAggregator = worldStateAggregator;
+
+  // Event rules run only when PIGATEWAY_RULES_DIR is set. Rules are in memory for now (persistence comes later).
+  if (config.rulesDir) {
+    const rulesEngine = new RulesEngine({
+      broker: eventBroker,
+      clock: systemClock,
+      notify: { send: (contact, subject, body) => pinotifyClient.send({ contact, subject, body }) },
+      ctxWorld: () => worldStateAggregator.get(),
+      logger: app.log,
+      onAudit: (entry) => app.log.info({ event: "rules_audit", component: "rules", ...entry }, "rule audit")
+    });
+    app.addHook("onClose", async () => rulesEngine.dispose());
+    (app as unknown as { rulesEngine: RulesEngine }).rulesEngine = rulesEngine;
+  }
   (app as unknown as { rundownStore: RundownStore }).rundownStore = rundownStore;
 
   const amxControl: AmxControl = {
