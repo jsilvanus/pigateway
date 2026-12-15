@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
@@ -9,10 +11,13 @@ import { buildRequest, kebab, operations, parseFlags, run } from "../cli/cli.mjs
 const spec = JSON.parse(readFileSync(new URL("../openapi/openapi.json", import.meta.url), "utf8"));
 
 test("every route the app serves is in the OpenAPI document, and the other way round", async () => {
-  const app = buildApp(loadConfig({}));
+  // Rules routes are only served when PIGATEWAY_RULES_DIR is set, so this build turns the feature on.
+  const rulesDir = mkdtempSync(join(tmpdir(), "openapi-rules-"));
+  const app = buildApp(loadConfig({ PIGATEWAY_RULES_DIR: rulesDir }));
   await app.ready();
   const served = (app as unknown as { routeTable: Set<string> }).routeTable;
   await app.close();
+  rmSync(rulesDir, { recursive: true, force: true });
   const documented = new Set<string>();
   for (const [path, item] of Object.entries(spec.paths as Record<string, Record<string, unknown>>)) {
     for (const [method, op] of Object.entries(item)) {

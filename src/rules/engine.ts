@@ -52,7 +52,9 @@ export interface RulesLogger {
   error(obj: Record<string, unknown>, msg: string): void;
 }
 
-export type RuleAuditKind = "fired" | "recovered" | "suppressed" | "action" | "enabled" | "disabled" | "tripped";
+/** Every audit kind. "saved" and "deleted" are written by the rules routes (bite 6) for rule edits. */
+export const RULE_AUDIT_KINDS = ["fired", "recovered", "suppressed", "action", "enabled", "disabled", "tripped", "saved", "deleted"] as const;
+export type RuleAuditKind = (typeof RULE_AUDIT_KINDS)[number];
 
 export interface RuleAuditEntry {
   /** ISO timestamp. */
@@ -79,6 +81,8 @@ export interface SetEnabledOptions {
   for?: string | undefined;
   /** Disable only: re-enable automatically at this ISO time or epoch ms. */
   until?: string | number | undefined;
+  /** Who asked for the change; recorded in the audit entry and the bus event. */
+  actor?: string | undefined;
 }
 
 export interface RuleRuntimeState extends RuleStateSnapshot {
@@ -211,7 +215,7 @@ export class RulesEngine {
    * Throws for an unknown rule or a bad duration.
    */
   setEnabled(id: string, enabled: boolean, options: SetEnabledOptions = {}): void {
-    this.applyEnabled(id, enabled, options, { reason: "api" });
+    this.applyEnabled(id, enabled, options, { reason: "api", actor: options.actor });
   }
 
   getRuleState(id: string): RuleRuntimeState | undefined {

@@ -37,7 +37,7 @@ Set `PIGATEWAY_PIVOICE_API_URL` (for example `http://127.0.0.1:3106`) and `PIGAT
 
 ## Endpoints
 
-`GET /health`, `GET /api/v1/status`, `GET /api/v1/ecosystem`, `POST /api/v1/ecosystem/probe`, `GET /api/v1/events`, `/api/v1/atem/*`, `/api/v1/cameras/*`, `/api/v1/activity/idle-close`, `/api/v1/pipgm/*` (piprogram).
+`GET /health`, `GET /api/v1/status`, `GET /api/v1/ecosystem`, `POST /api/v1/ecosystem/probe`, `GET /api/v1/events`, `/api/v1/atem/*`, `/api/v1/cameras/*`, `/api/v1/activity/idle-close`, `/api/v1/pipgm/*` (piprogram), `/api/v1/rules/*` (event rules, only with `PIGATEWAY_RULES_DIR` set).
 
 ## piprogram proxy and playlists
 
