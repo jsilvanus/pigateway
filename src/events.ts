@@ -107,6 +107,24 @@ export interface SoundTagEventPayload {
   at: string;
 }
 
+export type RuleEventState = "fired" | "recovered" | "enabled" | "disabled" | "tripped" | "suppressed";
+
+/**
+ * Published by the rules engine (src/rules/engine.ts). `actor` and `depth` are set only on events emitted by a
+ * rule's own action (actor `rule:<id>`), so rules can ignore their own output and cap chain depth.
+ */
+export interface RuleEventPayload {
+  ruleId: string;
+  name: string;
+  state: RuleEventState;
+  reason?: string | undefined;
+  /** ISO timestamp. */
+  at: string;
+  actor?: string | undefined;
+  depth?: number | undefined;
+  detail?: Record<string, unknown> | undefined;
+}
+
 export type GatewayEvent =
   | { type: "sound.music"; data: SoundMusicEventPayload }
   | { type: "sound.tag"; data: SoundTagEventPayload }
@@ -129,6 +147,7 @@ export type GatewayEvent =
   | { type: "perception"; data: PerceptionEventPayload | unknown }
   | { type: "screen-tracking"; data: ScreenTrackingPayload }
   | { type: "world-state"; data: WorldState }
+  | { type: "rule"; data: RuleEventPayload }
   | { type: "ready"; data: { status: string; time: string } };
 
 export class GatewayEventBroker {
