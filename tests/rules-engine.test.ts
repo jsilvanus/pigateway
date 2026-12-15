@@ -322,7 +322,7 @@ test('action failure is caught and audited; later actions still run and nothing 
   assert.equal(h.logger.lines.filter((l) => l.level === 'warn').length, 1);
 });
 
-test('action and http actions are not executed in this bite; they are audited as not implemented', async () => {
+test('with the master switch off (the default), action steps are not executed; they are audited as would-have-run with the gate', async () => {
   const h = harness();
   h.engine.setRules([
     rule({
@@ -333,7 +333,8 @@ test('action and http actions are not executed in this bite; they are audited as
   h.broker.send(...youtube('offline'));
   await h.engine.idle();
   const entry = h.audit.find((e) => e.kind === 'action' && e.detail['type'] === 'action');
-  assert.equal(entry?.detail['message'], 'would run (not implemented in this bite)');
+  assert.equal(entry?.detail['status'], 'would-have-run');
+  assert.equal(entry?.detail['gate'], 'master-off');
   assert.equal(h.broker.emitted.some((e) => e.type === 'action'), false);
 });
 

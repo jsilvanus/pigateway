@@ -46,3 +46,32 @@ export function safetyIssues(action: RuleAction): string[] {
   }
   return issues;
 }
+
+/** Why an action or http step does not run. "open" means it may run. */
+export type ActionGate = "master-off" | "not-live" | "not-armed" | "open";
+
+/**
+ * Run-time gate for the dangerous classes (`action` and `http`). All three must hold:
+ * the global master switch (PIGATEWAY_RULES_ACT=on), the rule in `live` mode, and the rule armed.
+ * Checked in this order, so the first failing reason is reported.
+ */
+export function actionGate(rule: { mode: string; armed: boolean }, masterSwitchOn: boolean): ActionGate {
+  if (!masterSwitchOn) return "master-off";
+  if (rule.mode !== "live") return "not-live";
+  if (!rule.armed) return "not-armed";
+  return "open";
+}
+
+/** True when the value is plain JSON: null, string, finite number, boolean, arrays and plain objects of those. */
+export function isJsonValue(value: unknown, depth = 0): boolean {
+  if (depth > 32) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isJsonValue(item, depth + 1));
+  if (typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return false;
+    return Object.values(value as Record<string, unknown>).every((item) => isJsonValue(item, depth + 1));
+  }
+  return false;
+}

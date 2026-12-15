@@ -2,17 +2,20 @@ import type { GatewayEvent, RuleEventPayload, RuleEventState } from "../events.j
 import { EventRingBuffer, EVENT_BUFFER_SIZE, type BufferedEvent } from "./event-buffer.js";
 import { evaluate, type EvalEvent, type LastEvent, type LeafTrace } from "./evaluate.js";
 import { runDryRun, type DryRunInput, type DryRunResult } from "./dry-run.js";
+import { RuleRefusedError, type RuleExecutors } from "./executors.js";
 import { DEFAULT_RATE_CAP_PER_MINUTE, RuleStateMachine, type RuleStateSnapshot } from "./rule-state.js";
-import { safetyIssues } from "./safety.js";
+import { scrubText } from "../log/redact.js";
+import { actionGate, isJsonValue, safetyIssues } from "./safety.js";
 import { renderTemplate } from "./template.js";
-import { parseDuration, type Rule, type RuleAction } from "./types.js";
+import { parseDuration, type HttpAction, type RegistryAction, type Rule, type RuleAction } from "./types.js";
 
 /**
  * Rules engine (bite 4): subscribes to the gateway event bus, evaluates enabled rules and runs their
  * `then` / `else` actions. Rules are held in memory (persistence is bite 5).
  *
- * Actions run in this bite: `notify`, `emit` and `rule` (enable/disable another rule). `action` and `http`
- * are never executed here, only audited. A rule in `dry` mode runs nothing at all.
+ * `notify`, `emit` and `rule` (enable/disable another rule) run whenever the rule is `live`. `action` and `http`
+ * run only when the master switch is on, the rule is `live` and the rule is armed (see actionGate in safety.ts).
+ * Otherwise they are audited as "would-have-run" with the gate reason. A rule in `dry` mode runs nothing at all.
  *
  * Events are processed through a small queue. An event emitted by a rule action re-enters the bus
  * synchronously; it is queued and handled after the current event, so there is no recursion.
@@ -22,6 +25,13 @@ import { parseDuration, type Rule, type RuleAction } from "./types.js";
 export const MAX_CHAIN_DEPTH = 3;
 
 const RULE_ACTOR_PREFIX = "rule:";
+
+/**
+ * After a rule runs an `action` or `http` step, untagged bus events of that rule's trigger types are not evaluated
+ * for this long. Those events are the hardware echo of the step (e.g. an `atem` event after `atem.cut`), which
+ * would otherwise refire the rule. Cache and buffer still update, so only the evaluation is skipped.
+ */
+export const ECHO_WINDOW_MS = 5_000;
 
 export interface RulesClock {
   now(): number;
@@ -56,7 +66,7 @@ export interface RulesLogger {
 }
 
 /** Every audit kind. "saved" and "deleted" are written by the rules routes (bite 6) for rule edits. */
-export const RULE_AUDIT_KINDS = ["fired", "recovered", "suppressed", "action", "enabled", "disabled", "tripped", "saved", "deleted"] as const;
+export const RULE_AUDIT_KINDS = ["fired", "recovered", "suppressed", "action", "blocked", "enabled", "disabled", "tripped", "saved", "deleted"] as const;
 export type RuleAuditKind = (typeof RULE_AUDIT_KINDS)[number];
 
 export interface RuleAuditEntry {
@@ -79,6 +89,10 @@ export interface RulesEngineOptions {
   rateCapPerMinute?: number | undefined;
   /** How many recent bus events the ring buffer keeps, for dry-run replay (default EVENT_BUFFER_SIZE). */
   eventBufferSize?: number | undefined;
+  /** Master switch, PIGATEWAY_RULES_ACT=on. Default false: action and http steps are audited, never run. */
+  actionsEnabled?: boolean | undefined;
+  /** Executors for action and http steps. Without them those steps never run. */
+  executors?: RuleExecutors | undefined;
 }
 
 export interface SetEnabledOptions {
@@ -157,6 +171,13 @@ export class RulesEngine {
   private readonly logger: RulesLogger;
   private readonly onAudit: (entry: RuleAuditEntry) => void;
   private readonly rateCap: number;
+  /** Effective master switch: on only when asked for and executors are wired. */
+  private readonly actionsOn: boolean;
+  private readonly executors: RuleExecutors | undefined;
+  /** Depth a rule's registry action was launched at; the action event it emits is one hop further. */
+  private readonly launchDepth = new Map<string, number>();
+  /** Per rule: untagged events are not evaluated until this epoch ms (see ECHO_WINDOW_MS). */
+  private readonly echoUntil = new Map<string, number>();
 
   private readonly runtimes = new Map<string, Runtime>();
   private readonly cache = new Map<string, LastEvent>();
@@ -176,6 +197,8 @@ export class RulesEngine {
     this.logger = options.logger;
     this.onAudit = options.onAudit ?? (() => undefined);
     this.rateCap = options.rateCapPerMinute ?? DEFAULT_RATE_CAP_PER_MINUTE;
+    this.executors = options.executors;
+    this.actionsOn = options.actionsEnabled === true && options.executors !== undefined;
     this.buffer = new EventRingBuffer(options.eventBufferSize ?? EVENT_BUFFER_SIZE);
     this.unsubscribe =this.broker.subscribe((event) => this.enqueue({ kind: "bus", event }));
   }
@@ -222,6 +245,11 @@ export class RulesEngine {
     this.applyEnabled(id, enabled, options, { reason: "api", actor: options.actor });
   }
 
+  /** The master switch as it applies: true only when PIGATEWAY_RULES_ACT=on and executors are wired. */
+  actionsEnabled(): boolean {
+    return this.actionsOn;
+  }
+
   getRuleState(id: string): RuleRuntimeState | undefined {
     const runtime = this.runtimes.get(id);
     if (!runtime) return undefined;
@@ -261,6 +289,7 @@ export class RulesEngine {
         now: this.clock.now(),
         buffer: this.buffer.snapshot(),
         rateCapPerMinute: this.rateCap,
+        actionsEnabled: this.actionsOn,
       },
       input,
     );
@@ -331,12 +360,17 @@ export class RulesEngine {
     this.buffer.push(event.type, event.data, now);
     this.cache.set(event.type, { data: event.data, at: now });
     const tag = readTag(event.data);
+    const actorRuleId = tag.actor?.startsWith(RULE_ACTOR_PREFIX) ? tag.actor.slice(RULE_ACTOR_PREFIX.length) : undefined;
+    // The registry's `action` event carries no depth: it is one hop beyond the rule that launched the action.
+    const depth = Math.max(tag.depth, actorRuleId === undefined ? 0 : (this.launchDepth.get(actorRuleId) ?? 0));
     for (const runtime of [...this.runtimes.values()]) {
       if (!runtime.enabled) continue;
       if (!runtime.rule.trigger.events.includes(event.type)) continue;
       // A rule never reacts to events its own actions produced.
       if (tag.actor === `${RULE_ACTOR_PREFIX}${runtime.rule.id}`) continue;
-      this.evaluateRule(runtime, { type: event.type, data: event.data, at: now }, tag.depth);
+      // Hardware echo of this rule's own registry or http step: not a new condition change (see ECHO_WINDOW_MS).
+      if (tag.actor === undefined && (this.echoUntil.get(runtime.rule.id) ?? 0) > now) continue;
+      this.evaluateRule(runtime, { type: event.type, data: event.data, at: now }, depth);
     }
   }
 
@@ -496,6 +530,9 @@ export class RulesEngine {
   /** Runs one action. Returns a promise only for an async action. Never throws. */
   private runAction(runtime: Runtime, action: RuleAction, context: BranchContext): Promise<unknown> | undefined {
     const { rule } = runtime;
+    if (action.type === "action" || action.type === "http") {
+      return this.runExecutorAction(runtime, action, context);
+    }
     if (rule.mode === "dry") {
       this.actionAudit(rule.id, action.type, "would-have-run", context);
       return undefined;
@@ -522,23 +559,112 @@ export class RulesEngine {
           );
           this.actionAudit(rule.id, "rule", "ok", context, { target: action.ruleId, enabled: action.enabled });
           return undefined;
-        case "action":
-        case "http": {
-          const issues = safetyIssues(action);
-          if (issues.length > 0) {
-            this.actionAudit(rule.id, action.type, "refused", context, { issues });
-          } else {
-            this.actionAudit(rule.id, action.type, "would-run-not-implemented", context, {
-              message: "would run (not implemented in this bite)",
-            });
-          }
-          return undefined;
-        }
       }
     } catch (err) {
       this.actionFailed(rule, action.type, context, err);
     }
     return undefined;
+  }
+
+  /**
+   * `action` and `http` steps. Order of checks: the sound ban again (a hand-edited rule file may skip save-time
+   * validation), JSON-only payload, registered action id, then the gate (master switch, live, armed). Only then runs.
+   */
+  private runExecutorAction(
+    runtime: Runtime,
+    action: RegistryAction | HttpAction,
+    context: BranchContext,
+  ): Promise<void> | undefined {
+    const { rule } = runtime;
+    const type = action.type;
+    const base = { type, branch: context.state, depth: context.depth };
+
+    const issues = safetyIssues(action);
+    if (issues.length > 0) {
+      this.audit(rule.id, "blocked", { ...base, reason: "sound-or-dsp", issues });
+      this.logger.warn({ ruleId: rule.id, type }, "rule action blocked: sound or DSP");
+      return undefined;
+    }
+
+    const payload = action.type === "action" ? (action.params ?? {}) : action.body;
+    if (payload !== undefined && !isJsonValue(payload)) {
+      this.audit(rule.id, "blocked", { ...base, reason: "non-json-payload" });
+      return undefined;
+    }
+
+    const executors = this.executors;
+    if (action.type === "action" && executors !== undefined && !executors.hasAction(action.id)) {
+      this.actionAudit(rule.id, type, "error", context, { error: `action "${action.id}" is not registered` });
+      return undefined;
+    }
+
+    const gate = executors === undefined ? "master-off" : actionGate(rule, this.actionsOn);
+    if (gate !== "open" || executors === undefined) {
+      this.actionAudit(rule.id, type, "would-have-run", context, { gate });
+      return undefined;
+    }
+
+    const actor = `${RULE_ACTOR_PREFIX}${rule.id}`;
+    this.launchDepth.set(rule.id, context.depth + 1);
+    this.echoUntil.set(rule.id, this.clock.now() + ECHO_WINDOW_MS);
+    if (action.type === "action") return this.runRegistryStep(rule, action, executors, actor, context);
+    return this.runHttpStep(rule, action, executors, context);
+  }
+
+  private async runRegistryStep(
+    rule: Rule,
+    action: RegistryAction,
+    executors: RuleExecutors,
+    actor: string,
+    context: BranchContext,
+  ): Promise<void> {
+    try {
+      const result = await executors.runAction(action.id, action.params ?? {}, actor);
+      if (result.ok) {
+        this.actionAudit(rule.id, "action", "ok", context, { actionId: action.id, target: result.target });
+      } else {
+        this.actionAudit(rule.id, "action", "failed", context, {
+          actionId: action.id,
+          error: scrubText(result.error ?? "action failed"),
+        });
+        this.logger.warn({ ruleId: rule.id, actionId: action.id }, "rule action failed");
+      }
+    } catch (err) {
+      this.executorFailed(rule, "action", context, { actionId: action.id }, err);
+    } finally {
+      this.echoUntil.set(rule.id, this.clock.now() + ECHO_WINDOW_MS);
+    }
+  }
+
+  private async runHttpStep(rule: Rule, action: HttpAction, executors: RuleExecutors, context: BranchContext): Promise<void> {
+    const target = { target: action.target, method: action.method, path: action.path };
+    try {
+      const result = await executors.httpCall(action.target, action.method, action.path, action.body);
+      const ok = result.status >= 200 && result.status < 300;
+      if (ok) {
+        this.actionAudit(rule.id, "http", "ok", context, { ...target, httpStatus: result.status });
+      } else {
+        this.actionAudit(rule.id, "http", "failed", context, { ...target, httpStatus: result.status, error: `HTTP ${result.status}` });
+        this.logger.warn({ ruleId: rule.id, target: action.target, httpStatus: result.status }, "rule http action failed");
+      }
+    } catch (err) {
+      this.executorFailed(rule, "http", context, target, err);
+    } finally {
+      this.echoUntil.set(rule.id, this.clock.now() + ECHO_WINDOW_MS);
+    }
+  }
+
+  private executorFailed(
+    rule: Rule,
+    type: "action" | "http",
+    context: BranchContext,
+    extra: Record<string, unknown>,
+    err: unknown,
+  ): void {
+    const refused = err instanceof RuleRefusedError;
+    const error = scrubText(errorText(err));
+    this.actionAudit(rule.id, type, refused ? "refused" : "failed", context, { ...extra, error });
+    this.logger.warn({ ruleId: rule.id, type, refused, error }, "rule action failed");
   }
 
   private runNotify(runtime: Runtime, action: Extract<RuleAction, { type: "notify" }>, context: BranchContext): Promise<void> {

@@ -41,6 +41,20 @@ export const RULE_LIMITS = {
 
 export type ValidationResult = { ok: true; rule: Rule } | { ok: false; errors: string[] };
 
+/** A rule's http path: absolute, bounded, no scheme, no "..", no backslash, no whitespace. Used at save and run time. */
+export function isSafeHttpPath(urlPath: string): boolean {
+  return (
+    urlPath.length > 0 &&
+    urlPath.length <= RULE_LIMITS.maxHttpPathLength &&
+    urlPath.startsWith("/") &&
+    !urlPath.startsWith("//") &&
+    !urlPath.includes("://") &&
+    !urlPath.includes("..") &&
+    !urlPath.includes("\\") &&
+    !/\s/.test(urlPath)
+  );
+}
+
 const ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const TAG_PATTERN = /^[a-z0-9-]{1,32}$/;
 const FIELD_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$/;
@@ -423,16 +437,7 @@ function readHttp(obj: Obj, where: string, ctx: Ctx): RuleAction {
     else ctx.errors.push(`${where}.method: must be one of ${HTTP_METHODS.join(", ")}`);
   }
   const urlPath = obj["path"];
-  const pathOk =
-    typeof urlPath === "string" &&
-    urlPath.length > 0 &&
-    urlPath.length <= RULE_LIMITS.maxHttpPathLength &&
-    urlPath.startsWith("/") &&
-    !urlPath.startsWith("//") &&
-    !urlPath.includes("://") &&
-    !urlPath.includes("..") &&
-    !urlPath.includes("\\") &&
-    !/\s/.test(urlPath);
+  const pathOk = typeof urlPath === "string" && isSafeHttpPath(urlPath);
   if (!pathOk) {
     ctx.errors.push(`${where}.path: must start with "/" and must not contain "://", "..", "\\\\" or whitespace`);
   }

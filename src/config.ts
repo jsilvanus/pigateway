@@ -1,3 +1,4 @@
+import { parseHttpTargets, type HttpTarget } from "./rules/http-targets.js";
 export type RuntimeMode = "simulation" | "production";
 
 export interface AppConfig {
@@ -78,6 +79,12 @@ export interface AppConfig {
   actionListDir?: string | undefined;
   /** Directory for event-rule files (PIGATEWAY_RULES_DIR); unset = rules engine off. */
   rulesDir?: string | undefined;
+  /** Master switch for rule action and http steps (PIGATEWAY_RULES_ACT=on). Default off: they are audited only. */
+  rulesActEnabled: boolean;
+  /** Named HTTP targets for rule http steps (PIGATEWAY_RULES_HTTP_TARGETS), loopback or private hosts only. */
+  rulesHttpTargets: Map<string, HttpTarget>;
+  /** Config problems with the HTTP targets, logged at startup. Contain no tokens. */
+  rulesHttpTargetProblems: string[];
   /** Base URL of picontrol, for the run link of an action list (PIGATEWAY_PICONTROL_URL). */
   picontrolUrl?: string | undefined;
   pirundownDesignerApiUrl?: string | undefined;
@@ -323,6 +330,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error("PIGATEWAY_ECOSYSTEM_PROBES must be on or off");
   }
   const ecosystemProbes = ecosystemProbesRaw === "on";
+  const rulesActRaw = (env.PIGATEWAY_RULES_ACT ?? "off").trim().toLowerCase();
+  if (rulesActRaw !== "on" && rulesActRaw !== "off") {
+    throw new Error("PIGATEWAY_RULES_ACT must be off or on");
+  }
+  const rulesHttp = parseHttpTargets(env.PIGATEWAY_RULES_HTTP_TARGETS);
 
   return {
     host,
@@ -362,6 +374,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pimatrixApiKey: env.PIGATEWAY_PIMATRIX_API_KEY?.trim() || undefined,
     actionListDir: env.PIGATEWAY_ACTION_LIST_DIR?.trim() || undefined,
     rulesDir: env.PIGATEWAY_RULES_DIR?.trim() || undefined,
+    rulesActEnabled: rulesActRaw === "on",
+    rulesHttpTargets: rulesHttp.targets,
+    rulesHttpTargetProblems: rulesHttp.problems,
     picontrolUrl: urlWithScheme(env.PIGATEWAY_PICONTROL_URL, "PIGATEWAY_PICONTROL_URL", ["http:", "https:"]),
     piprogramApiUrl,
     piprogramApiKey: env.PIGATEWAY_PIPROGRAM_API_KEY?.trim() || undefined,

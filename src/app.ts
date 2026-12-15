@@ -78,6 +78,7 @@ import { RuleStore } from "./rules/store.js";
 import { AuditLog } from "./rules/audit.js";
 import { RulesService } from "./rules/service.js";
 import { createRulesCaller, registerRulesRoutes } from "./rules/rules-routes.js";
+import { createHttpExecutor, type RuleExecutors } from "./rules/executors.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
 import { registerTimerRoutes } from "./timer/timer-routes.js";
@@ -497,12 +498,27 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     const ruleStore = new RuleStore(config.rulesDir);
     const ruleAudit = new AuditLog(config.rulesDir, { logger: app.log });
     let rulesService: RulesService | undefined;
+    for (const problem of config.rulesHttpTargetProblems) {
+      app.log.warn({ event: "rules_config_problem", component: "rules", errors: [problem] }, "rules HTTP target ignored");
+    }
+    // Executors for action and http steps. The master switch (PIGATEWAY_RULES_ACT) and each rule's live/armed gate decide
+    // whether they run; nothing else is reachable from a rule.
+    const ruleExecutors: RuleExecutors = {
+      hasAction: (actionId) => actionRegistry.listActions().some((definition) => definition.id === actionId),
+      runAction: async (actionId, params, actor) => {
+        const result = await actionRegistry.execute({ action: actionId, actor, params });
+        return { ok: result.ok, target: result.target, error: result.error };
+      },
+      httpCall: createHttpExecutor({ targets: config.rulesHttpTargets }),
+    };
     const rulesEngine = new RulesEngine({
       broker: eventBroker,
       clock: systemClock,
       notify: { send: (contact, subject, body) => pinotifyClient.send({ contact, subject, body }) },
       ctxWorld: () => worldStateAggregator.get(),
       logger: app.log,
+      actionsEnabled: config.rulesActEnabled,
+      executors: ruleExecutors,
       onAudit: (entry) => {
         ruleAudit.append(entry);
         app.log.info({ event: "rules_audit", component: "rules", ruleId: entry.ruleId, kind: entry.kind }, `rule ${entry.ruleId}: ${entry.kind}`);
@@ -518,6 +534,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
       app.log.warn({ event: "rules_load_problem", component: "rules", file: "rules-state.json", errors: [started.stateError] }, "temporary disables not restored");
     }
     app.log.info({ event: "rules_loaded", component: "rules", loaded: started.loaded, restoredDisables: started.restoredDisables }, "rules loaded");
+    app.log.info({ event: "rules_actions", component: "rules", actionsEnabled: rulesEngine.actionsEnabled(), httpTargets: config.rulesHttpTargets.size }, "rule action steps " + (rulesEngine.actionsEnabled() ? "enabled" : "off"));
     app.addHook("onClose", async () => rulesEngine.dispose());
     const ruleDecor = app as unknown as { rulesEngine: RulesEngine; ruleStore: RuleStore; ruleAudit: AuditLog; rulesService: RulesService };
     ruleDecor.rulesEngine = rulesEngine;
