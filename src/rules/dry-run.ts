@@ -16,6 +16,7 @@ import { type BufferedEvent, redactEventData } from "./event-buffer.js";
 import { evaluate, type EvalEvent, type LastEvent, type LeafTrace, type TriState } from "./evaluate.js";
 import { DEFAULT_RATE_CAP_PER_MINUTE, RuleStateMachine } from "./rule-state.js";
 import { renderTemplate } from "./template.js";
+import { type ActionGate, actionGate } from "./safety.js";
 import { KNOWN_EVENT_TYPES, parseDuration, type Rule, type RuleAction } from "./types.js";
 
 /** Upper bound on steps in one replay, so a pathological buffer cannot loop. Far above the buffer size. */
@@ -54,6 +55,11 @@ export interface WouldRunItem {
   summary: string;
   /** ISO time of the firing or recovery. */
   at: string;
+  /**
+   * For action and http steps only: whether the step would run now, and if not, why. "open" means it would run
+   * (master switch on, rule live and armed). Nothing is executed by a dry run either way.
+   */
+  gate?: ActionGate | undefined;
 }
 
 export interface TimelineEntry {
@@ -104,6 +110,8 @@ export interface RunDryRunArgs {
   /** Buffered events, oldest first. Used for replay only. */
   buffer: readonly BufferedEvent[];
   rateCapPerMinute?: number | undefined;
+  /** Master switch (PIGATEWAY_RULES_ACT). Only changes the `gate` shown on action and http steps. */
+  actionsEnabled?: boolean | undefined;
 }
 
 export type ParsedDryRunInput = { ok: true; input: DryRunInput } | { ok: false; message: string };
@@ -201,14 +209,18 @@ function describeAction(action: RuleAction, rule: Rule, at: number): string {
   }
 }
 
-function branchItems(rule: Rule, branch: "then" | "else", at: number): WouldRunItem[] {
+function branchItems(rule: Rule, branch: "then" | "else", at: number, masterSwitchOn: boolean): WouldRunItem[] {
   const actions = branch === "then" ? rule.then : rule.else;
-  return actions.map((action) => ({
-    branch,
-    type: action.type,
-    summary: describeAction(action, rule, at),
-    at: new Date(at).toISOString(),
-  }));
+  return actions.map((action) => {
+    const item: WouldRunItem = {
+      branch,
+      type: action.type,
+      summary: describeAction(action, rule, at),
+      at: new Date(at).toISOString(),
+    };
+    if (action.type === "action" || action.type === "http") item.gate = actionGate(rule, masterSwitchOn);
+    return item;
+  });
 }
 
 /** Loop guard: an event carrying this rule's own actor tag is never a trigger for it (as in the live engine). */
@@ -302,11 +314,11 @@ function toTimeline(steps: readonly Step[]): TimelineEntry[] {
   }));
 }
 
-function wouldRunOf(rule: Rule, steps: readonly Step[]): WouldRunItem[] {
+function wouldRunOf(rule: Rule, steps: readonly Step[], masterSwitchOn: boolean): WouldRunItem[] {
   const items: WouldRunItem[] = [];
   for (const s of steps) {
-    if (s.fire) items.push(...branchItems(rule, "then", s.at));
-    if (s.recover) items.push(...branchItems(rule, "else", s.at));
+    if (s.fire) items.push(...branchItems(rule, "then", s.at, masterSwitchOn));
+    if (s.recover) items.push(...branchItems(rule, "else", s.at, masterSwitchOn));
   }
   return items;
 }
@@ -314,6 +326,7 @@ function wouldRunOf(rule: Rule, steps: readonly Step[]): WouldRunItem[] {
 /** Runs the dry run described by `input`. Pure apart from reading the arguments. */
 export function runDryRun(args: RunDryRunArgs, input: DryRunInput): DryRunResult {
   const { rule, enabled, world, now, buffer } = args;
+  const masterSwitchOn = args.actionsEnabled === true;
   const rateCap = args.rateCapPerMinute ?? DEFAULT_RATE_CAP_PER_MINUTE;
 
   if ("replay" in input) {
@@ -328,7 +341,7 @@ export function runDryRun(args: RunDryRunArgs, input: DryRunInput): DryRunResult
       sim.step(event.at, { type: event.type, data: event.data, at: event.at }, event.type);
     }
     sim.drainTimers(now);
-    return finish(rule, "replay", sim, undefined);
+    return finish(rule, "replay", sim, undefined, masterSwitchOn);
   }
 
   // Single sample event. The base is the live cache (copied, redacted), then overrides, then the sample itself.
@@ -345,12 +358,12 @@ export function runDryRun(args: RunDryRunArgs, input: DryRunInput): DryRunResult
   const sim = new Simulation(rule, enabled, cache, input.world !== undefined ? input.world : world, rateCap, at);
   if (sim.triggers(type) && !isOwnEvent(rule, sample.data)) {
     sim.step(at, { type, data: sample.data, at }, type);
-    return finish(rule, "event", sim, undefined);
+    return finish(rule, "event", sim, undefined, masterSwitchOn);
   }
   // Not evaluated by the rule: show the leaves anyway, without touching the state machine.
   const trace = sim.trace(at, { type, data: sample.data, at });
   const reason = isOwnEvent(rule, sample.data) ? "own-event" : "not-triggered";
-  return finish(rule, "event", sim, { value: trace.value, leaves: trace.leaves, reason });
+  return finish(rule, "event", sim, { value: trace.value, leaves: trace.leaves, reason }, masterSwitchOn);
 }
 
 function finish(
@@ -358,6 +371,7 @@ function finish(
   input: "event" | "replay",
   sim: Simulation,
   untriggered: { value: TriState; leaves: LeafTrace[]; reason: string } | undefined,
+  masterSwitchOn: boolean,
 ): DryRunResult {
   const last = sim.steps[sim.steps.length - 1];
   const result: TriState = untriggered ? untriggered.value : last ? last.value : "unknown";
@@ -371,7 +385,7 @@ function finish(
     result,
     leaves,
     wouldFire: sim.steps.some((s) => s.fire),
-    wouldRun: wouldRunOf(rule, sim.steps),
+    wouldRun: wouldRunOf(rule, sim.steps, masterSwitchOn),
     timeline: toTimeline(sim.steps),
     nextCheckAt: sim.nextCheck === null ? null : new Date(sim.nextCheck).toISOString(),
   };

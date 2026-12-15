@@ -14731,12 +14731,16 @@
         "summary": "List event rules with their runtime state",
         "responses": {
           "200": {
-            "description": "Rules and state summary",
+            "description": "Rules and state summary. actionsEnabled is the master switch (PIGATEWAY_RULES_ACT); when false, action and http steps are audited as would-have-run and never run",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "actionsEnabled": {
+                      "type": "boolean",
+                      "description": "Master switch for rule action and http steps (PIGATEWAY_RULES_ACT=on and executors wired)"
+                    },
                     "rules": {
                       "type": "array",
                       "items": {
@@ -15622,7 +15626,7 @@
         },
         "responses": {
           "200": {
-            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun, timeline",
+            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun (each action or http step carries gate: master-off, not-live, not-armed or open; nothing is executed), timeline",
             "content": {
               "application/json": {
                 "schema": {
@@ -15734,7 +15738,7 @@
         },
         "responses": {
           "200": {
-            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun, timeline",
+            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun (each action or http step carries gate: master-off, not-live, not-armed or open; nothing is executed), timeline",
             "content": {
               "application/json": {
                 "schema": {

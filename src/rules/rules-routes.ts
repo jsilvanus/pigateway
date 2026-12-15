@@ -243,7 +243,8 @@ export function registerRulesRoutes(app: FastifyInstance, deps: RulesRoutesDeps 
   };
 
   // GET /api/v1/rules: every rule with its runtime state.
-  app.get("/api/v1/rules", async () => ({ rules: store.list().map(summary) }));
+  // actionsEnabled is the master switch (PIGATEWAY_RULES_ACT) as it applies now; false means action and http steps are audited only.
+  app.get("/api/v1/rules", async () => ({ actionsEnabled: engine.actionsEnabled(), rules: store.list().map(summary) }));
 
   // POST /api/v1/rules: create. The id comes from the body and must not exist yet.
   app.post<{ Body: unknown }>("/api/v1/rules", async (request, reply) => {
