@@ -7,7 +7,7 @@ import { CanvaService } from "./canva/canva-service.js";
 import { registerCanvaRoutes, type CanvaRoutesOptions } from "./canva/canva-routes.js";
 import { buildCanvaTunnelApp } from "./canva/canva-tunnel.js";
 import { createCanvaUserAuth } from "./canva/canva-user-auth.js";
-import { parseGroupRights } from "./auth/rights.js";
+import { parseGroupRights, type GroupRights } from "./auth/rights.js";
 import { createTunnusVerifier } from "./auth/tunnus.js";
 import { REDACT_PATHS, serializers } from "./log/redact.js";
 import { LogTail } from "./log/log-tail.js";
@@ -77,6 +77,7 @@ import { RulesEngine, systemClock } from "./rules/engine.js";
 import { RuleStore } from "./rules/store.js";
 import { AuditLog } from "./rules/audit.js";
 import { RulesService } from "./rules/service.js";
+import { createRulesCaller, registerRulesRoutes } from "./rules/rules-routes.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
 import { registerTimerRoutes } from "./timer/timer-routes.js";
@@ -523,6 +524,21 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     ruleDecor.ruleStore = ruleStore;
     ruleDecor.ruleAudit = ruleAudit;
     ruleDecor.rulesService = rulesService;
+    // Group rights only map Tunnus groups to rules rights, so a malformed value must not stop the gateway starting.
+    let rulesGroupRights: GroupRights;
+    try {
+      rulesGroupRights = parseGroupRights(config.oidcGroupRights);
+    } catch (err) {
+      app.log.warn({ event: "rules_load_problem", component: "rules", errors: [String(err)] }, "PIGATEWAY_OIDC_GROUP_RIGHTS not used for rules");
+      rulesGroupRights = new Map();
+    }
+    registerRulesRoutes(app, {
+      service: rulesService,
+      store: ruleStore,
+      engine: rulesEngine,
+      audit: ruleAudit,
+      caller: createRulesCaller({ authAllowedHosts: config.authAllowedHosts, apiKey: config.apiKey, groupRights: rulesGroupRights }),
+    });
   }
   (app as unknown as { rundownStore: RundownStore }).rundownStore = rundownStore;
 

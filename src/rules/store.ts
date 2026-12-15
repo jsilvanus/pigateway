@@ -109,6 +109,11 @@ export class RuleStore {
     return this.rules.get(id);
   }
 
+  /** Every rule as of the last loadAll or save, sorted by id. */
+  list(): Rule[] {
+    return [...this.rules.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
   /** Writes `<id>.json` atomically. Throws on an unsafe id or a write failure. */
   save(rule: Rule): void {
     const target = this.pathFor(rule.id);

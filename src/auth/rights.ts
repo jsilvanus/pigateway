@@ -6,14 +6,17 @@
 export const LEVELS = ["read", "write", "operate", "admin"] as const;
 export type Level = (typeof LEVELS)[number];
 
-/** Modules the `*` wildcard covers: all Pi modules (so not canva, not sissi). */
+/**
+ * Modules the `*` wildcard covers: all Pi modules (so not canva, not sissi). `rules` is not a live module, so it is
+ * not listed here: `*` covers it through hasRight, and the presets name its rights on their own.
+ */
 const LIVE_MODULES = ["matrix", "pivoice", "piencoder", "pitube", "picam", "piswitch"];
 
 const PRESETS: Record<string, string[]> = {
   "@viewer": ["*:read"],
-  "@operator": ["*:read", ...LIVE_MODULES.map((m) => `${m}:operate`), "canva:operate"],
+  "@operator": ["*:read", ...LIVE_MODULES.map((m) => `${m}:operate`), "canva:operate", "rules:operate"],
   "@content": ["*:read", "piprogram:write", "canva:write"],
-  "@admin": ["*:admin", "canva:admin"]
+  "@admin": ["*:admin", "canva:admin", "rules:admin"]
 };
 
 const RIGHT = /^([a-z][a-z0-9-]*|\*):(read|write|operate|admin)$/;
