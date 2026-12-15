@@ -148,6 +148,8 @@ test("without a rules service every rules route answers 503 RULES_NOT_CONFIGURED
     ["POST", "/api/v1/rules/stream-down/disable"],
     ["POST", "/api/v1/rules/enable"],
     ["POST", "/api/v1/rules/disable"],
+    ["POST", "/api/v1/rules/test"],
+    ["POST", "/api/v1/rules/stream-down/test"],
   ];
   for (const [method, url] of probes) {
     const res = await app.inject({ method: method as "GET", url, remoteAddress: LAN_IP, payload: method === "GET" ? undefined : {} });

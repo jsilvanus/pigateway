@@ -1,7 +1,10 @@
 import type { GatewayEvent, RuleEventPayload, RuleEventState } from "../events.js";
+import { EventRingBuffer, EVENT_BUFFER_SIZE, type BufferedEvent } from "./event-buffer.js";
 import { evaluate, type EvalEvent, type LastEvent, type LeafTrace } from "./evaluate.js";
+import { runDryRun, type DryRunInput, type DryRunResult } from "./dry-run.js";
 import { DEFAULT_RATE_CAP_PER_MINUTE, RuleStateMachine, type RuleStateSnapshot } from "./rule-state.js";
 import { safetyIssues } from "./safety.js";
+import { renderTemplate } from "./template.js";
 import { parseDuration, type Rule, type RuleAction } from "./types.js";
 
 /**
@@ -74,6 +77,8 @@ export interface RulesEngineOptions {
   onAudit?: ((entry: RuleAuditEntry) => void) | undefined;
   /** Max firings per rolling minute before a rule trips (default 6). */
   rateCapPerMinute?: number | undefined;
+  /** How many recent bus events the ring buffer keeps, for dry-run replay (default EVENT_BUFFER_SIZE). */
+  eventBufferSize?: number | undefined;
 }
 
 export interface SetEnabledOptions {
@@ -144,10 +149,6 @@ function readTag(data: unknown): Tag {
   return { actor, depth: typeof depth === "number" && Number.isInteger(depth) && depth >= 0 ? depth : 0 };
 }
 
-function render(template: string, vars: Record<"time" | "rule", string>): string {
-  return template.replace(/\{\{\s*(time|rule)\s*\}\}/g, (_match, key: "time" | "rule") => vars[key]);
-}
-
 export class RulesEngine {
   private readonly broker: RulesBroker;
   private readonly clock: RulesClock;
@@ -159,6 +160,8 @@ export class RulesEngine {
 
   private readonly runtimes = new Map<string, Runtime>();
   private readonly cache = new Map<string, LastEvent>();
+  /** Every bus event, rules or not, redacted for transcript and translation. Read by dryRun's replay. */
+  private readonly buffer: EventRingBuffer;
   private readonly queue: Work[] = [];
   private readonly pending = new Set<Promise<unknown>>();
   private draining = false;
@@ -173,7 +176,8 @@ export class RulesEngine {
     this.logger = options.logger;
     this.onAudit = options.onAudit ?? (() => undefined);
     this.rateCap = options.rateCapPerMinute ?? DEFAULT_RATE_CAP_PER_MINUTE;
-    this.unsubscribe = this.broker.subscribe((event) => this.enqueue({ kind: "bus", event }));
+    this.buffer = new EventRingBuffer(options.eventBufferSize ?? EVENT_BUFFER_SIZE);
+    this.unsubscribe =this.broker.subscribe((event) => this.enqueue({ kind: "bus", event }));
   }
 
   /** Replaces every rule. Rules that cannot be built (bad window, timezone) are logged and skipped. */
@@ -229,6 +233,42 @@ export class RulesEngine {
       enabled: runtime.enabled,
       disabledUntil: runtime.disabledUntil === null ? null : new Date(runtime.disabledUntil).toISOString(),
     };
+  }
+
+  /**
+   * Dry run of one rule: a saved rule by id, or an unsaved Rule object. Uses a fresh state machine and a copy of the
+   * event cache. It never runs an action, sends, publishes, audits or changes any rule state. Throws for an unknown id
+   * or a rule that cannot be built (bad window or timezone).
+   */
+  dryRun(rule: string | Rule, input: DryRunInput): DryRunResult {
+    let target: Rule;
+    let enabled: boolean;
+    if (typeof rule === "string") {
+      const runtime = this.runtimes.get(rule);
+      if (!runtime) throw new Error(`unknown rule "${rule}"`);
+      target = runtime.rule;
+      enabled = runtime.enabled;
+    } else {
+      target = rule;
+      enabled = rule.enabled;
+    }
+    return runDryRun(
+      {
+        rule: target,
+        enabled,
+        cache: this.cache,
+        world: this.world(),
+        now: this.clock.now(),
+        buffer: this.buffer.snapshot(),
+        rateCapPerMinute: this.rateCap,
+      },
+      input,
+    );
+  }
+
+  /** The buffered bus events, oldest first. Transcript and translation are metadata only. */
+  recentEvents(): BufferedEvent[] {
+    return this.buffer.snapshot();
   }
 
   /** Resolves once every action started so far has finished (notify calls are the only async ones). */
@@ -288,6 +328,7 @@ export class RulesEngine {
 
   private handleBus(event: GatewayEvent): void {
     const now = this.clock.now();
+    this.buffer.push(event.type, event.data, now);
     this.cache.set(event.type, { data: event.data, at: now });
     const tag = readTag(event.data);
     for (const runtime of [...this.runtimes.values()]) {
@@ -503,8 +544,8 @@ export class RulesEngine {
   private runNotify(runtime: Runtime, action: Extract<RuleAction, { type: "notify" }>, context: BranchContext): Promise<void> {
     const { rule } = runtime;
     const vars = { time: this.iso(), rule: rule.name };
-    const subject = render(action.subject, vars);
-    const body = render(action.body, vars);
+    const subject = renderTemplate(action.subject, vars);
+    const body = renderTemplate(action.body, vars);
     return (async () => {
       await this.notify.send(action.contact, subject, body);
       this.actionAudit(rule.id, "notify", "ok", context, { contact: action.contact });
