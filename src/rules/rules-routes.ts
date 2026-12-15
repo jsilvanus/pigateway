@@ -1,7 +1,8 @@
 /**
  * Event rules HTTP API (bite 6), under /api/v1/rules.
  *
- * Reads (list, get, state, log, validate) are open, like the gateway's other reads.
+ * Reads (list, get, state, log, validate) and dry runs (test, bite 7) are open, like the gateway's other reads. A dry run
+ * never runs an action or changes state.
  *
  * Edits (PUT, POST, DELETE /rules/:id) need the caller on the LAN (the same decision as dsp-caller.ts) and the
  * `rules:write` right. Setting `mode: "live"` or `armed: true` also needs `rules:admin`, so a writer can save a rule
@@ -29,6 +30,7 @@ import { dspCaller } from "../pisound/dsp-caller.js";
 import type { AuditLog, AuditFilter } from "./audit.js";
 import { RULE_AUDIT_KINDS, type RuleAuditKind, type RuleRuntimeState, type RulesEngine } from "./engine.js";
 import { validateRule } from "./schema.js";
+import { parseDryRunInput } from "./dry-run.js";
 import type { RulesService } from "./service.js";
 import { isSafeRuleId, type RuleStore } from "./store.js";
 import { parseDuration, type Rule } from "./types.js";
@@ -176,12 +178,14 @@ export function registerRulesRoutes(app: FastifyInstance, deps: RulesRoutesDeps 
       ["POST", "/api/v1/rules/validate"],
       ["POST", "/api/v1/rules/enable"],
       ["POST", "/api/v1/rules/disable"],
+      ["POST", "/api/v1/rules/test"],
       ["GET", "/api/v1/rules/:id"],
       ["PUT", "/api/v1/rules/:id"],
       ["DELETE", "/api/v1/rules/:id"],
       ["GET", "/api/v1/rules/:id/state"],
       ["POST", "/api/v1/rules/:id/enable"],
       ["POST", "/api/v1/rules/:id/disable"],
+      ["POST", "/api/v1/rules/:id/test"],
     ];
     for (const [method, url] of routes) app.route({ method: method as "GET", url, handler: off });
     return;
@@ -255,6 +259,40 @@ export function registerRulesRoutes(app: FastifyInstance, deps: RulesRoutesDeps 
     const checked = validateRule(request.body);
     if (!checked.ok) return fail(reply, 422, "RULE_INVALID", checked.errors.join("; "));
     return { ok: true, rule: checked.rule };
+  });
+
+  // POST /api/v1/rules/test: dry run of an unsaved rule. The body is {rule, ...dry-run input}. The rule is validated
+  // first (422 on any error, so a sound action is refused here too). Read-level, open off the LAN; nothing is saved
+  // and no action runs.
+  app.post<{ Body: unknown }>("/api/v1/rules/test", async (request, reply) => {
+    const body = request.body;
+    if (!isObject(body)) return invalid(reply, "body must be a JSON object with a rule");
+    const { rule: ruleDoc, ...inputBody } = body;
+    if (ruleDoc === undefined) return invalid(reply, "rule: required");
+    const checked = validateRule(ruleDoc);
+    if (!checked.ok) return fail(reply, 422, "RULE_INVALID", checked.errors.join("; "));
+    const parsed = parseDryRunInput(inputBody);
+    if (!parsed.ok) return invalid(reply, parsed.message);
+    try {
+      return engine.dryRun(checked.rule, parsed.input);
+    } catch (err) {
+      return fail(reply, 422, "RULE_INVALID", errorText(err));
+    }
+  });
+
+  // POST /api/v1/rules/:id/test: dry run of a saved rule against one sample event or a replay of the event buffer.
+  app.post<{ Params: { id: string }; Body: unknown }>("/api/v1/rules/:id/test", async (request, reply) => {
+    const { id } = request.params;
+    if (!isSafeRuleId(id)) return invalid(reply, "rule id: 1 to 64 of a-z, 0-9 and -");
+    const parsed = parseDryRunInput(request.body);
+    if (!parsed.ok) return invalid(reply, parsed.message);
+    if (!store.get(id)) return fail(reply, 404, "RULE_NOT_FOUND", `no rule "${id}"`);
+    if (!engine.getRuleState(id)) return fail(reply, 404, "RULE_NOT_LOADED", `rule "${id}" is saved but not loaded`);
+    try {
+      return engine.dryRun(id, parsed.input);
+    } catch (err) {
+      return fail(reply, 422, "RULE_INVALID", errorText(err));
+    }
   });
 
   // GET /api/v1/rules/log: the audit log, newest first.

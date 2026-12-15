@@ -15555,6 +15555,236 @@
           }
         }
       }
+    },
+    "/api/v1/rules/test": {
+      "post": {
+        "operationId": "testRuleInline",
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Dry run of an unsaved rule: a rule plus one sample event, or a replay of the recent bus events. Never runs an action",
+        "requestBody": {
+          "required": true,
+          "description": "{rule, ...input}. The input is the same as for testRule: give either event (with optional now, last, world) or replay (with optional sinceMs, world)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rule"
+                ],
+                "properties": {
+                  "rule": {
+                    "type": "object",
+                    "description": "Rule document, validated as for validate"
+                  },
+                  "event": {
+                    "type": "object",
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "A known bus event type"
+                      },
+                      "data": {
+                        "description": "Payload of the sample event"
+                      }
+                    }
+                  },
+                  "replay": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "sinceMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Replay only: replay buffered events from the last N ms"
+                  },
+                  "now": {
+                    "description": "Event only: epoch ms or ISO time of the sample (default: now)"
+                  },
+                  "last": {
+                    "type": "object",
+                    "description": "Event only: overrides for the latest-event cache, keyed by event type, each {data, at?}"
+                  },
+                  "world": {
+                    "type": "object",
+                    "description": "Replaces the WorldState snapshot used for world.* fields"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun, timeline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The rule is invalid (sound actions are refused) or cannot be built",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Event rules are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/{id}/test": {
+      "post": {
+        "operationId": "testRule",
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Dry run of a saved rule against one sample event, or a replay of the recent bus events through a fresh state machine. Never runs an action or changes rule state",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Rule id: 1 to 64 of a-z, 0-9 and -",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Either {event: {type, data}, now?, last?, world?} or {replay: true, sinceMs?, world?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "event": {
+                    "type": "object",
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "A known bus event type"
+                      },
+                      "data": {
+                        "description": "Payload of the sample event"
+                      }
+                    }
+                  },
+                  "replay": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "sinceMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Replay only: replay buffered events from the last N ms"
+                  },
+                  "now": {
+                    "description": "Event only: epoch ms or ISO time of the sample (default: now)"
+                  },
+                  "last": {
+                    "type": "object",
+                    "description": "Event only: overrides for the latest-event cache, keyed by event type, each {data, at?}"
+                  },
+                  "world": {
+                    "type": "object",
+                    "description": "Replaces the WorldState snapshot used for world.* fields"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dry-run trace: evaluated, result, leaves, wouldFire, suppressed, wouldRun, timeline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input body or id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such rule, or saved but not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The rule cannot be built (bad window or timezone)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Event rules are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
