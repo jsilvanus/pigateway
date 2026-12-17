@@ -342,14 +342,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mode,
     apiKey: env.PIGATEWAY_API_KEY?.trim() || undefined,
     authAllowedHosts: list(env.PIGATEWAY_AUTH_ALLOWED_HOSTS),
-    corsOrigins: list(env.PIGATEWAY_CORS_ORIGINS) || [
-      "https://app-aagrmsxkmvw.canva-apps.com",
+    corsOrigins: [...new Set([...(list(env.PIGATEWAY_CORS_ORIGINS) || [
       "https://keskuskirkko.riihimaenseurakunta.fi",
       "http://localhost:8080",
       "http://localhost:5173",
       "http://127.0.0.1:8080",
       "http://127.0.0.1:5173"
-    ],
+    ]), "https://app-aagrmsxkmvw.canva-apps.com"])],
     pivoiceEnabled,
     pivoiceUdpHost: env.PIGATEWAY_PIVOICE_UDP_HOST?.trim() || "0.0.0.0",
     pivoiceUdpPort: validPort(env.PIGATEWAY_PIVOICE_UDP_PORT, 3101, "PIGATEWAY_PIVOICE_UDP_PORT", true),
