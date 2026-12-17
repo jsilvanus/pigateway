@@ -343,6 +343,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     apiKey: env.PIGATEWAY_API_KEY?.trim() || undefined,
     authAllowedHosts: list(env.PIGATEWAY_AUTH_ALLOWED_HOSTS),
     corsOrigins: list(env.PIGATEWAY_CORS_ORIGINS) || [
+      "https://app-aagrmsxkmvw.canva-apps.com",
       "https://keskuskirkko.riihimaenseurakunta.fi",
       "http://localhost:8080",
       "http://localhost:5173",
@@ -383,7 +384,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     tunnusWebhookSecret: env.PIGATEWAY_TUNNUS_WEBHOOK_SECRET?.trim() || undefined,
     canvaDownloadHosts: list(env.PIGATEWAY_CANVA_DOWNLOAD_HOSTS),
     canvaTunnelPort: env.PIGATEWAY_CANVA_TUNNEL_PORT?.trim() ? validPort(env.PIGATEWAY_CANVA_TUNNEL_PORT, 3010, "PIGATEWAY_CANVA_TUNNEL_PORT") : undefined,
-    canvaTunnelCorsOrigins: list(env.PIGATEWAY_CANVA_TUNNEL_CORS_ORIGINS),
+    canvaTunnelCorsOrigins: list(env.PIGATEWAY_CANVA_TUNNEL_CORS_ORIGINS) || ["https://app-aagrmsxkmvw.canva-apps.com"],
     canvaAppId: env.PIGATEWAY_CANVA_APP_ID?.trim() || undefined,
     canvaAllowedBrands: list(env.PIGATEWAY_CANVA_ALLOWED_BRANDS),
     oidcIssuer: urlWithScheme(env.PIGATEWAY_OIDC_ISSUER, "PIGATEWAY_OIDC_ISSUER", ["https:", "http:"]) || "https://kehitys.riihimaenseurakunta.fi/identity",
