@@ -451,9 +451,9 @@ export function findUiRoute(method: string, url: string): UiRouteRule | null {
 /** Who a request is. Replaceable: the PIN adapter, or withOidcAuth for Tunnus OIDC tokens. */
 export interface UiAuthAdapter {
   /** A session token for valid credentials, or null. Wrong credentials are slowed down by the adapter. */
-  login(credentials: { pin?: unknown; token?: unknown }): Promise<string | null>;
+  login(credentials: { pin?: unknown; token?: unknown; code?: unknown; redirectUri?: unknown; codeVerifier?: unknown }): Promise<string | null>;
   /** The request's role when it carries a valid session, else null. A valid session is extended (sliding expiry). */
-  authenticate(request: FastifyRequest, listenerRole: UiRole): Promise<{ role: UiRole; user?: OidcUser } | null> | { role: UiRole; user?: OidcUser } | null;
+  authenticate(request: FastifyRequest, listenerRole: UiRole): Promise<{ role: UiRole; user?: OidcUser; rights?: string[] } | null> | { role: UiRole; user?: OidcUser; rights?: string[] } | null;
   logout(request: FastifyRequest): void;
   /** Set-Cookie value for a session token, and the cookie that clears it. */
   cookie(token: string): string;
@@ -512,22 +512,69 @@ export function withTrustedAddresses(inner: UiAuthAdapter, addresses: readonly s
  * - picontrol-operator -> role listenerRole (live operate access)
  * - picontrol-viewer -> role "viewer" (confidence read-only)
  */
-export function withOidcAuth(inner: UiAuthAdapter, oidcVerifier?: OidcVerifier | undefined): UiAuthAdapter {
+export function withOidcAuth(inner: UiAuthAdapter, oidcVerifier?: OidcVerifier | undefined, listenerRole: UiRole = "lan"): UiAuthAdapter {
   if (!oidcVerifier) return inner;
 
-  const oidcSessions = new Map<string, { role: UiRole; user: OidcUser; expires: number }>();
+  // A Tunnus admin always gets the full "lan" role, on every listener.
+  const oidcRole = (user: OidcUser): UiRole => user.isAdmin
+    ? "lan"
+    : user.isOperator
+      ? listenerRole
+      : "viewer";
+  const oidcRights = (user: OidcUser): string[] => user.isAdmin
+    ? ["*:admin", "*:write", "*:read"]
+    : user.isOperator
+      ? ["*:write", "*:read"]
+      : ["*:read"];
+
+  const oidcSessions = new Map<string, { role: UiRole; user: OidcUser; rights: string[]; expires: number }>();
 
   return {
     ...inner,
     async login(credentials) {
-      if (typeof credentials.token === "string" && credentials.token.trim()) {
+      if (typeof credentials.code === "string" && credentials.code.trim()) {
         try {
-          const user = await oidcVerifier.verify(credentials.token.trim());
-          const role: UiRole = user.isAdmin ? "lan" : user.isOperator ? "lan" : "viewer";
+          const redirectUri = typeof credentials.redirectUri === "string" ? credentials.redirectUri.trim() : "";
+          const codeVerifier = typeof credentials.codeVerifier === "string" ? credentials.codeVerifier.trim() : "";
+          if (!redirectUri || !codeVerifier) return null;
+          const tokenRes = await fetch(`${oidcVerifier.issuer}/token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "authorization_code",
+              client_id: oidcVerifier.clientId,
+              code: credentials.code.trim(),
+              redirect_uri: redirectUri,
+              code_verifier: codeVerifier
+            })
+          });
+          if (!tokenRes.ok) return null;
+          const tokenData = await tokenRes.json() as { access_token?: string; id_token?: string };
+          const token = tokenData.access_token || tokenData.id_token;
+          if (!token) return null;
+          const user = await oidcVerifier.verify(token);
+          const role = oidcRole(user);
           const sessionToken = randomBytes(32).toString("base64url");
           oidcSessions.set(sha256(sessionToken).toString("hex"), {
             role,
             user,
+            rights: oidcRights(user),
+            expires: Date.now() + SESSION_MS
+          });
+          return sessionToken;
+        } catch {
+          return null;
+        }
+      }
+      if (typeof credentials.token === "string" && credentials.token.trim()) {
+        try {
+          const user = await oidcVerifier.verify(credentials.token.trim());
+          const role = oidcRole(user);
+          const sessionToken = randomBytes(32).toString("base64url");
+          oidcSessions.set(sha256(sessionToken).toString("hex"), {
+            role,
+            user,
+            rights: oidcRights(user),
             expires: Date.now() + SESSION_MS
           });
           return sessionToken;
@@ -545,8 +592,8 @@ export function withOidcAuth(inner: UiAuthAdapter, oidcVerifier?: OidcVerifier |
         if (token.startsWith("ey")) {
           try {
             const user = await oidcVerifier.verify(token);
-            const role: UiRole = user.isAdmin ? "lan" : user.isOperator ? "lan" : "viewer";
-            return { role, user };
+            const role = oidcRole(user);
+            return { role, user, rights: oidcRights(user) };
           } catch {
             // fall through to session cookie or inner auth
           }
@@ -563,7 +610,7 @@ export function withOidcAuth(inner: UiAuthAdapter, oidcVerifier?: OidcVerifier |
             oidcSessions.delete(key);
           } else {
             oidcSession.expires = Date.now() + SESSION_MS;
-            return { role: oidcSession.role, user: oidcSession.user };
+            return { role: oidcSession.role, user: oidcSession.user, rights: oidcSession.rights };
           }
         }
       }
@@ -666,6 +713,9 @@ export const UI_EVENT_TYPES = ["camera", "matrix", "encoder", "atem", "youtube",
 /** Opens the gateway event stream for the UI; the listener passes the query it wants (types are always forced). */
 export type UiEventOpen = (query: string, signal: AbortSignal) => Promise<{ status: number; body: ReadableStream<Uint8Array> | null }>;
 
+/** What the internet relay may do beyond operate routes: setup routes, ATEM/video-mixer routes, and the camera preview. */
+export type RemoteCapability = "setup" | "atem" | "preview";
+
 export interface UiListenerOptions {
   /** Opens the live event stream (SSE) from the gateway. Without it the stream answers 404. */
   openEvents?: UiEventOpen | undefined;
@@ -675,6 +725,13 @@ export interface UiListenerOptions {
   corsOrigins?: string[] | undefined;
   /** Modules this listener serves; undefined = all. A route of a module not in the set answers 404. */
   modules?: ReadonlySet<string> | undefined;
+  /**
+   * Relay only: whether this session may use a remote capability (env gate, soft gate and Tunnus rights, see
+   * ui-setup.ts). Without it the relay refuses setup, ATEM and the preview.
+   */
+  remoteGate?: ((capability: RemoteCapability, session: { role: UiRole; user?: OidcUser; rights?: string[] }) => boolean) | undefined;
+  /** Camera preview HLS base, e.g. http://127.0.0.1:8888 (MediaMTX). Unset = the preview route answers 404. */
+  previewUpstream?: string | undefined;
   logger: FastifyBaseLogger;
 }
 
@@ -732,16 +789,26 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
 
   app.get("/health", async () => ({ ok: true, role: options.role }));
 
-  app.post<{ Body: { pin?: unknown; token?: unknown } | undefined }>("/ui/api/login", async (request, reply) => {
+  app.post<{ Body: { pin?: unknown; token?: unknown; code?: unknown; redirectUri?: unknown; codeVerifier?: unknown } | undefined }>("/ui/api/login", async (request, reply) => {
     const token = await options.auth.login(request.body ?? {});
     if (token === null) {
       const isTokenLogin = typeof request.body?.token === "string";
-      return reply.code(401).send({ error: { code: isTokenLogin ? "INVALID_TOKEN" : "WRONG_PIN", message: isTokenLogin ? "Invalid Tunnus token" : "Wrong PIN" } });
+      const isCodeLogin = typeof request.body?.code === "string";
+      return reply.code(401).send({
+        error: {
+          code: isCodeLogin ? "INVALID_OIDC_CODE" : isTokenLogin ? "INVALID_TOKEN" : "WRONG_PIN",
+          message: isCodeLogin ? "Invalid or expired Tunnus authorization code" : isTokenLogin ? "Invalid Tunnus token" : "Wrong PIN"
+        }
+      });
     }
     const cookie = options.auth.cookie(token);
     if (cookie) reply.header("Set-Cookie", cookie);
     const session = await options.auth.authenticate(request, options.role);
-    return reply.send({ role: session?.role ?? options.role, user: (session as { user?: unknown })?.user });
+    return reply.send({
+      role: session?.role ?? options.role,
+      user: (session as { user?: unknown })?.user,
+      rights: (session as { rights?: string[] })?.rights
+    });
   });
   app.post("/ui/api/logout", async (request, reply) => {
     options.auth.logout(request);
@@ -750,7 +817,11 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
   app.get("/ui/api/session", async (request, reply) => {
     const session = await options.auth.authenticate(request, options.role);
     if (!session) return reply.code(401).send({ error: { code: "LOGIN_REQUIRED", message: "Log in with the PIN" } });
-    return { role: session.role, user: (session as { user?: unknown })?.user };
+    return {
+      role: session.role,
+      user: (session as { user?: unknown })?.user,
+      rights: (session as { rights?: string[] })?.rights
+    };
   });
 
   // Live events (SSE): a read-only stream of a fixed set of event types, session required. The client cannot widen
@@ -781,6 +852,37 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       .send(Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream<Uint8Array>));
   });
 
+  // Camera preview: MediaMTX HLS, read through this listener so the internet relay can reach it behind the Tunnus
+  // login. WebRTC needs UDP straight to the Pi, so it cannot pass the relay; HLS is plain HTTP.
+  app.get("/api/v1/preview/*", async (request, reply) => {
+    const session = await options.auth.authenticate(request, options.role);
+    if (!session) return reply.code(401).send({ error: { code: "LOGIN_REQUIRED", message: "Log in with the PIN" } });
+    if (options.role === "relay" && options.remoteGate?.("preview", session) !== true) {
+      return reply.code(403).send({ error: { code: "PREVIEW_NOT_ON_THIS_LOGIN", message: "The camera preview is not available to this login through the internet relay" } });
+    }
+    if (!options.previewUpstream) return reply.code(404).send({ error: { code: "NOT_FOUND", message: "The camera preview is not configured" } });
+    const rest = String((request.params as { "*"?: string })["*"] ?? "");
+    if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/.test(rest) || rest.split("/").includes("..")) {
+      return reply.code(400).send({ error: { code: "BAD_PATH", message: "Bad preview path" } });
+    }
+    const target = new URL(rest, options.previewUpstream.endsWith("/") ? options.previewUpstream : `${options.previewUpstream}/`);
+    const queryAt = request.url.indexOf("?");
+    if (queryAt >= 0) target.search = request.url.slice(queryAt);
+    const ac = new AbortController();
+    request.raw.on("close", () => ac.abort());
+    let upstream: Response;
+    try {
+      upstream = await fetch(target, { method: "GET", signal: ac.signal });
+    } catch {
+      return reply.code(502).send({ error: { code: "PREVIEW_UNAVAILABLE", message: "The camera preview is not reachable" } });
+    }
+    reply.code(upstream.status);
+    reply.header("content-type", upstream.headers.get("content-type") ?? "application/octet-stream");
+    reply.header("cache-control", "no-store");
+    if (!upstream.body) return reply.send("");
+    return reply.send(Readable.fromWeb(upstream.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>));
+  });
+
   // Module routes. Anything not on the allowlist answers 404, so the listener does not describe the gateway.
   app.route({
     method: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -797,6 +899,13 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       }
       if ((rule.setup || rule.lanOnly) && session.role !== "lan") {
         return reply.code(403).send({ error: { code: "SETUP_NOT_ON_THIS_LISTENER", message: "Setup is not available through the internet relay" } });
+      }
+      // Through the relay, setup and ATEM routes also need the remote gates (env, soft config, Tunnus rights).
+      if (options.role === "relay" && (rule.setup || rule.lanOnly)) {
+        const capability: RemoteCapability = rule.setup ? "setup" : "atem";
+        if (options.remoteGate?.(capability, session) !== true) {
+          return reply.code(403).send({ error: { code: "REMOTE_GATE_CLOSED", message: `Remote ${capability} is closed for this login` } });
+        }
       }
       // admin: an OIDC picontrol-admin session on the LAN listener. A PIN session is never admin.
       const admin = session.role === "lan" && session.user?.isAdmin === true;

@@ -74,6 +74,18 @@ export interface AppConfig {
   uiLanTrustedIps?: string[] | undefined;
   /** Browser origins allowed to call the UI listeners with credentials (PIGATEWAY_UI_CORS_ORIGINS). */
   uiCorsOrigins?: string[] | undefined;
+  /**
+   * Env gate for remote admin (PIGATEWAY_UI_REMOTE_ADMIN). Restart needed. Default on: Tunnus admins may use setup,
+   * ATEM and the camera preview through the internet relay. Set to 0 or false to close all three from outside the LAN.
+   */
+  uiRemoteAdmin: boolean;
+  /**
+   * Soft gate (PIGATEWAY_UI_REMOTE_GATE_FILE): a JSON file read on every relay request, so no restart is needed.
+   * `{ "setup": false, "atem": false, "preview": false }` closes one capability. A missing file leaves all open.
+   */
+  uiRemoteGateFile?: string | undefined;
+  /** Where the camera preview HLS is read from on this Pi (PIGATEWAY_UI_PREVIEW_HLS_URL); default MediaMTX on 127.0.0.1:8888. */
+  uiPreviewHlsUrl?: string | undefined;
   pirundownApiUrl?: string | undefined;
   /** Where saved action lists are kept (PIGATEWAY_ACTION_LIST_DIR); unset = memory only. */
   actionListDir?: string | undefined;
@@ -369,6 +381,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     uiLanTrustedIps,
     uiModules: list(env.PIGATEWAY_UI_MODULES),
     uiCorsOrigins: list(env.PIGATEWAY_UI_CORS_ORIGINS),
+    uiRemoteAdmin: !/^(0|false|off|no)$/i.test((env.PIGATEWAY_UI_REMOTE_ADMIN ?? "").trim()),
+    uiRemoteGateFile: env.PIGATEWAY_UI_REMOTE_GATE_FILE?.trim() || undefined,
+    uiPreviewHlsUrl: env.PIGATEWAY_UI_PREVIEW_HLS_URL?.trim() || "http://127.0.0.1:8888",
     pitallyApiUrl,
     pimatrixApiUrl,
     pimatrixApiKey: env.PIGATEWAY_PIMATRIX_API_KEY?.trim() || undefined,

@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
-import { buildUiListener, createPinAuth, withTrustedAddresses, withOidcAuth, type ForwardedResponse, type UiEventOpen, type UiForward, type UiMethod, type UiRole, type UiRouteRule } from "./ui-listener.js";
-import { OidcVerifier } from "../auth/oidc.js";
+import { buildUiListener, createPinAuth, withTrustedAddresses, withOidcAuth, type ForwardedResponse, type RemoteCapability, type UiEventOpen, type UiForward, type UiMethod, type UiRole, type UiRouteRule } from "./ui-listener.js";
+import { OidcVerifier, type OidcUser } from "../auth/oidc.js";
 import { UI_ADMIN_HEADER, UI_FORWARD_HEADER, UI_FORWARD_TOKEN, UI_ROLE_HEADER } from "../pisound/dsp-caller.js";
 
 export interface UiListenerSpec {
@@ -58,6 +59,39 @@ export function createUiForward(app: FastifyInstance, config: AppConfig): UiForw
   };
 }
 
+/**
+ * The three layers that let a Tunnus login use a capability through the internet relay. All must allow it:
+ * 1. Env gate (PIGATEWAY_UI_REMOTE_ADMIN, restart needed). Off closes every remote capability.
+ * 2. Soft gate (PIGATEWAY_UI_REMOTE_GATE_FILE, read per request). A missing file leaves all open; a broken file closes all.
+ * 3. Tunnus rights: setup and ATEM need `*:admin`, the camera preview needs `*:write` (operator or admin).
+ */
+export function makeRemoteGate(config: AppConfig, log: FastifyInstance["log"]): (capability: RemoteCapability, session: { role: UiRole; user?: OidcUser; rights?: string[] }) => boolean {
+  return (capability, session) => {
+    if (!config.uiRemoteAdmin) return false;
+    if (config.uiRemoteGateFile && softGateClosed(config.uiRemoteGateFile, capability, log)) return false;
+    const need = capability === "preview" ? "*:write" : "*:admin";
+    return (session.rights ?? []).includes(need);
+  };
+}
+
+function softGateClosed(file: string, capability: RemoteCapability, log: FastifyInstance["log"]): boolean {
+  let raw: string;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    log.warn({ event: "remote_gate_unreadable", file }, "The remote soft gate file cannot be read; remote capabilities are closed");
+    return true;
+  }
+  try {
+    const gates = JSON.parse(raw) as Partial<Record<RemoteCapability, unknown>>;
+    return gates[capability] === false;
+  } catch {
+    log.warn({ event: "remote_gate_invalid", file }, "The remote soft gate file is not valid JSON; remote capabilities are closed");
+    return true;
+  }
+}
+
 /** The picontrol UI listeners that are switched on by config (none unless PIGATEWAY_UI_PORT or _RELAY_PORT is set). */
 export function createUiListeners(
   app: FastifyInstance,
@@ -81,12 +115,14 @@ export function createUiListeners(
 
   const lanAuth = withOidcAuth(
     withTrustedAddresses(createPinAuth({ pin: config.uiPin }), config.uiLanTrustedIps ?? []),
-    oidcVerifier
+    oidcVerifier,
+    "lan"
   );
   // The relay's page is on another site (the Pi's own domain), so its cookie is SameSite=None; Secure.
   const relayAuth = withOidcAuth(
     createPinAuth({ pin: config.uiPin, sameSite: "None", secure: true }),
-    oidcVerifier
+    oidcVerifier,
+    "relay"
   );
   const forward = createUiForward(app, config);
   // The event stream is read from the gateway's own HTTP port (inject cannot stream), with the key added here.
@@ -97,13 +133,15 @@ export function createUiListeners(
     return { status: res.status, body: res.body };
   };
   const modules = config.uiModules ? new Set(config.uiModules) : undefined;
+  const previewUpstream = config.uiPreviewHlsUrl;
+  const remoteGate = makeRemoteGate(config, app.log);
   const specs: UiListenerSpec[] = [];
   if (config.uiPort !== undefined) {
-    specs.push({ role: "lan", host: "0.0.0.0", port: config.uiPort, app: buildUiListener({ role: "lan", auth: lanAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, logger: app.log }) });
+    specs.push({ role: "lan", host: "0.0.0.0", port: config.uiPort, app: buildUiListener({ role: "lan", auth: lanAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, logger: app.log }) });
   }
   if (config.uiRelayPort !== undefined) {
     // Local only: the ssh tunnel from the relay is the way in.
-    specs.push({ role: "relay", host: "127.0.0.1", port: config.uiRelayPort, app: buildUiListener({ role: "relay", auth: relayAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, logger: app.log }) });
+    specs.push({ role: "relay", host: "127.0.0.1", port: config.uiRelayPort, app: buildUiListener({ role: "relay", auth: relayAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, remoteGate, logger: app.log }) });
   }
   // No hooks here: this is called after the main app may already be listening, and Fastify refuses addHook then.
   // The caller closes the listeners (see main.ts).
