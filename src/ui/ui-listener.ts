@@ -870,15 +870,27 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
     if (queryAt >= 0) target.search = request.url.slice(queryAt);
     const ac = new AbortController();
     request.raw.on("close", () => ac.abort());
+    // MediaMTX sets a cookie and redirects to the same URL with cookieCheck=1 before it serves HLS. The cookie goes
+    // both ways, and the redirect is rewritten to the relay path so the browser never sees the Pi's internal address.
+    const upstreamHeaders: Record<string, string> = {};
+    const cookie = request.headers.cookie;
+    if (cookie) upstreamHeaders.cookie = cookie;
     let upstream: Response;
     try {
-      upstream = await fetch(target, { method: "GET", signal: ac.signal });
+      upstream = await fetch(target, { method: "GET", headers: upstreamHeaders, redirect: "manual", signal: ac.signal });
     } catch {
       return reply.code(502).send({ error: { code: "PREVIEW_UNAVAILABLE", message: "The camera preview is not reachable" } });
     }
     reply.code(upstream.status);
     reply.header("content-type", upstream.headers.get("content-type") ?? "application/octet-stream");
     reply.header("cache-control", "no-store");
+    const location = upstream.headers.get("location");
+    if (location) {
+      const abs = new URL(location, target);
+      reply.header("location", `/api/v1/preview${abs.pathname}${abs.search}`);
+    }
+    const setCookies = upstream.headers.getSetCookie?.() ?? [];
+    if (setCookies.length > 0) reply.header("set-cookie", setCookies);
     if (!upstream.body) return reply.send("");
     return reply.send(Readable.fromWeb(upstream.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>));
   });
