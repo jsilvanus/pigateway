@@ -56,7 +56,8 @@ test("preview: MediaMTX cookie redirect is rewritten to the relay path and the c
 
     const first = await app.inject({ method: "GET", url: "/api/v1/preview/cam1/index.m3u8", headers: { "x-test-session": "admin" } });
     assert.equal(first.statusCode, 302);
-    assert.equal(first.headers.location, "/api/v1/preview/cam1/index.m3u8?cookieCheck=1", "redirect stays on the relay path, not the Pi's internal address");
+    // Relative: the relay is served under /picontrol on the VPS, so an absolute path would miss it.
+    assert.equal(first.headers.location, "index.m3u8?cookieCheck=1", "redirect is relative to the requested file");
     assert.match(String(first.headers["set-cookie"]), /mtxcheck=1/);
 
     const second = await app.inject({
