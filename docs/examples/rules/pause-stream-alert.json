@@ -1,0 +1,21 @@
+{
+  "id": "pause-stream-alert",
+  "name": "Pause the stream-down alert while a rehearsal runs",
+  "enabled": true,
+  "mode": "dry",
+  "armed": false,
+  "tags": ["service"],
+  "trigger": { "events": ["rundown"] },
+  "when": {
+    "all": [
+      { "field": "rundown.loaded", "op": "eq", "value": true },
+      { "field": "rundown.currentIndex", "op": "eq", "value": 0 }
+    ]
+  },
+  "cooldown": "30m",
+  "rearm": "on-false",
+  "then": [
+    { "type": "rule", "ruleId": "stream-down", "enabled": false, "for": "30m" }
+  ],
+  "else": []
+}

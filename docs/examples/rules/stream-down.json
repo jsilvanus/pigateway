@@ -1,0 +1,36 @@
+{
+  "id": "stream-down",
+  "name": "YouTube stream down during a service",
+  "enabled": true,
+  "mode": "dry",
+  "armed": false,
+  "tags": ["service", "stream"],
+  "trigger": { "events": ["youtube"] },
+  "when": {
+    "all": [
+      { "field": "youtube.state", "op": "eq", "value": "offline" },
+      { "field": "world.ceremony.loaded", "op": "eq", "value": true }
+    ],
+    "for": "20s"
+  },
+  "window": { "days": ["sun"], "from": "08:30", "to": "13:00", "tz": "Europe/Helsinki" },
+  "cooldown": "10m",
+  "debounce": "2s",
+  "rearm": "on-false",
+  "then": [
+    {
+      "type": "notify",
+      "contact": "<contact-slug>",
+      "subject": "YouTube stream is down",
+      "body": "The YouTube stream has been offline for 20 seconds during the service (detected at {{time}})."
+    }
+  ],
+  "else": [
+    {
+      "type": "notify",
+      "contact": "<contact-slug>",
+      "subject": "YouTube stream is back",
+      "body": "The YouTube stream is live again (detected at {{time}})."
+    }
+  ]
+}

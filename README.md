@@ -66,6 +66,10 @@ PiGateway tracks availability and in-use status of all Pi ecosystem services (`p
 
 [openapi/openapi.json](openapi/openapi.json) describes the HTTP endpoints; a test fails when it and the served routes differ. `bin/pigateway.mjs` (also installed as `pigateway`) builds one command per operation from that file at run time, with no dependencies.
 
+## Event rules
+
+Rules let the gateway react to its own event bus ("when this has been true for N seconds, do that"), with conditions, time windows, cooldowns and temporary disables. They are JSON files in `PIGATEWAY_RULES_DIR`; the feature is off when that is unset. New rules are `dry` and nothing that touches devices runs unless `PIGATEWAY_RULES_ACT=on`, the rule is `live` and armed. Sound is never a rule action. Every Pi app works without it. Full format, rights, CLI and rollout: [docs/event-rules.md](docs/event-rules.md). Sample rules: [docs/examples/rules](docs/examples/rules/).
+
 ## AMX
 
 The gateway listens for the AMX on `PIGATEWAY_AMX_TCP_PORT` (6600) and speaks the same line protocol pimatrix did. `CAM`, `DEV`, `PING` and the camera and Atlona parts of `STATUS:ALL` are answered here. `SOURCE`, `OUTPUT`, `QUICK` and `PROGRAM` are forwarded to pimatrix's own AMX listener (`PIGATEWAY_VIDEO_AMX_HOST/PORT`), so the AMX program does not change. Atlona routing (`POST /api/v1/matrix/route`, plus `/api/v1/matrix` and `/matrix/lock`) is sent to the AMX master on 6501.
