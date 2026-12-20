@@ -122,6 +122,16 @@ export class PiMatrixClient {
     return this.request("PUT", "/api/v1/outputs/rtsp/source", data);
   }
 
+  /** The RTSP output state (GET /api/v1/outputs/rtsp). */
+  getRtspOutput(): Promise<unknown> {
+    return this.request("GET", "/api/v1/outputs/rtsp");
+  }
+
+  /** The effects list; the query (for example includeHidden=true) is passed through as sent. */
+  getEffects(query: string): Promise<unknown> {
+    return this.request("GET", `/api/v1/effects${query}`);
+  }
+
   setRtspStream(data: unknown) {
     return this.request("POST", "/api/v1/outputs/rtsp/stream", data);
   }

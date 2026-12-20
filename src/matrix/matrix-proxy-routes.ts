@@ -225,6 +225,25 @@ export function registerMatrixProxyRoutes(
   });
 
   // 7. Quick Options
+  app.get<{ Querystring: Record<string, string> }>("/api/v1/effects", async (request, reply) => {
+    try {
+      const qs = new URLSearchParams(request.query).toString();
+      return await client.getEffects(qs ? `?${qs}` : "");
+    } catch (err: unknown) {
+      const error = err as { statusCode?: number; code?: string; message?: string };
+      return reply.code(error.statusCode ?? 502).send({ error: { code: error.code ?? "pimatrix_unavailable", message: error.message } });
+    }
+  });
+
+  app.get("/api/v1/outputs/rtsp", async (_request, reply) => {
+    try {
+      return await client.getRtspOutput();
+    } catch (err: unknown) {
+      const error = err as { statusCode?: number; code?: string; message?: string };
+      return reply.code(error.statusCode ?? 502).send({ error: { code: error.code ?? "pimatrix_unavailable", message: error.message } });
+    }
+  });
+
   app.get("/api/v1/quick-options", async (_request, reply) => {
     try {
       return await client.getQuickOptions();
