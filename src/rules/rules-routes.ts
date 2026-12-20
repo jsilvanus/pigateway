@@ -15,8 +15,8 @@
  *
  * Who is calling comes from createRulesCaller: a verified Tunnus user (their groups mapped through
  * PIGATEWAY_OIDC_GROUP_RIGHTS, and the gateway's admin group counts as rules:admin), the API key (every rules right),
- * and the LAN decision. A call forwarded by the picontrol UI listeners holds only rules:operate, plus rules:admin when the
- * LAN listener marks it admin; the API key that the forward attaches grants nothing there. The audit actor is the
+ * and the LAN decision. A call forwarded by the picontrol UI listeners holds rules:operate, plus rules:write on the LAN
+ * listener, and rules:admin when the LAN listener marks it admin; the API key that the forward attaches grants nothing there. The audit actor is the
  * verified name when there is one, else the x-actor header that other routes also read, else "unknown".
  *
  * Without a rules service the routes answer 503 RULES_NOT_CONFIGURED (registerRulesRoutes with no dependencies).
@@ -112,6 +112,9 @@ export function createRulesCaller(options: RulesCallerOptions): RulesCallerResol
       // The picontrol UI forward runs the call in-process and attaches the gateway's API key (ui-setup.ts). That key
       // must not grant rules:admin here: a UI call holds rules:operate, and rules:admin only via dspCaller's admin flag below.
       rights.add("rules:operate");
+      // A LAN UI call (the LAN listener's role "lan") may also save rules: create and replace go through the LAN check
+      // and the same editor rules as the API, so it cannot set live or armed without the admin flag below.
+      if (dsp.lan) rights.add("rules:write");
       actor = headerActor ?? "picontrol-ui";
     } else if (user) {
       for (const right of rightsForGroups(options.groupRights, user.groups)) rights.add(right);

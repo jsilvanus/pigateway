@@ -254,9 +254,16 @@ test("rules: list, state, log, dry run and toggles are on the allowlist; edits a
   ] as const) assert.equal(findUiRoute(m, u)?.module, "rules", `${m} ${u}`);
   // the static log route is its own rule, not the :id one
   assert.equal(findUiRoute("GET", "/api/v1/rules/log")?.path, "/api/v1/rules/log");
+  // create, replace and validate are on the allowlist for the LAN only; the relay listener refuses them (lanOnly)
+  for (const [m, u] of [["POST", "/api/v1/rules"], ["PUT", "/api/v1/rules/stream-down"]] as const) {
+    assert.equal(findUiRoute(m, u)?.module, "rules", `${m} ${u}`);
+    assert.equal(findUiRoute(m, u)?.lanOnly, true, `${m} ${u} is LAN only`);
+  }
+  // validate saves nothing, so it is a plain read on every listener
+  assert.equal(findUiRoute("POST", "/api/v1/rules/validate")?.module, "rules");
+  assert.equal(findUiRoute("POST", "/api/v1/rules/validate")?.lanOnly, undefined);
   for (const [m, u] of [
-    ["PUT", "/api/v1/rules/stream-down"], ["DELETE", "/api/v1/rules/stream-down"], ["POST", "/api/v1/rules"],
-    ["POST", "/api/v1/rules/validate"], ["POST", "/api/v1/rules/test"], ["PUT", "/api/v1/rules/stream-down/enable"]
+    ["DELETE", "/api/v1/rules/stream-down"], ["POST", "/api/v1/rules/test"], ["PUT", "/api/v1/rules/stream-down/enable"]
   ] as const) assert.equal(findUiRoute(m, u), null, `${m} ${u}`);
 
   for (const role of ["lan", "relay"] as const) {
@@ -264,12 +271,15 @@ test("rules: list, state, log, dry run and toggles are on the allowlist; edits a
     const cookie = String((await login(app, "123456")).headers["set-cookie"]).split(";")[0] ?? "";
     assert.equal((await app.inject({ method: "GET", url: "/api/v1/rules/log", headers: { cookie } })).statusCode, 200, `${role} log`);
     assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/stream-down/disable", headers: { cookie }, payload: { for: "30m" } })).statusCode, 200, `${role} disable`);
-    assert.equal((await app.inject({ method: "PUT", url: "/api/v1/rules/stream-down", headers: { cookie }, payload: {} })).statusCode, 404, `${role} PUT`);
+    // create and replace reach the gateway from the LAN listener only; the relay listener refuses them (403, lanOnly)
+    const edit = role === "lan" ? 200 : 403;
+    assert.equal((await app.inject({ method: "PUT", url: "/api/v1/rules/stream-down", headers: { cookie }, payload: {} })).statusCode, edit, `${role} PUT`);
     assert.equal((await app.inject({ method: "DELETE", url: "/api/v1/rules/stream-down", headers: { cookie } })).statusCode, 404, `${role} DELETE`);
-    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules", headers: { cookie }, payload: {} })).statusCode, 404, `${role} create`);
-    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/validate", headers: { cookie }, payload: {} })).statusCode, 404, `${role} validate`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules", headers: { cookie }, payload: {} })).statusCode, role === "lan" ? 200 : 403, `${role} create`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/validate", headers: { cookie }, payload: {} })).statusCode, 200, `${role} validate`);
     assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/test", headers: { cookie }, payload: {} })).statusCode, 404, `${role} inline test`);
-    assert.deepEqual(calls, ["GET /api/v1/rules/log rules", "POST /api/v1/rules/stream-down/disable rules"]);
+    const expected = ["GET /api/v1/rules/log rules", "POST /api/v1/rules/stream-down/disable rules", "PUT /api/v1/rules/stream-down rules", "POST /api/v1/rules rules", "POST /api/v1/rules/validate rules"];
+    assert.deepEqual(calls, role === "lan" ? expected : expected.slice(0, 2).concat(["POST /api/v1/rules/validate rules"]));
     await app.close();
   }
 });

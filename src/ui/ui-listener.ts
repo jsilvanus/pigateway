@@ -382,12 +382,16 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/spatial/project", module: "pispace" },
   { method: "POST", path: "/api/v1/spatial/triangulate", module: "pispace" },
 
-  // event rules (rules-routes.ts): list, state, log, dry run and enable/disable only. Create, edit, delete and the
-  // validate and inline-test routes are API-only and not listed here. The static /log route comes before /:id so it
-  // is not read as a rule id. Enable and disable check their own rights (operate, or write for a permanent enable).
+  // event rules (rules-routes.ts): list, state, log, validate, dry run, enable/disable, and create/replace on the LAN.
+  // Delete and the inline dry run stay API-only. The static /log and /validate routes come before /:id so they are not
+  // read as rule ids. Create and replace are lanOnly (role "lan") and the route checks rules:write, plus rules:admin
+  // for a live or armed rule. Enable and disable check their own rights (operate, or write for a permanent enable).
   { method: "GET", path: "/api/v1/rules", module: "rules" },
   { method: "GET", path: "/api/v1/rules/log", module: "rules" },
+  { method: "POST", path: "/api/v1/rules", module: "rules", lanOnly: true },
+  { method: "POST", path: "/api/v1/rules/validate", module: "rules" },
   { method: "GET", path: "/api/v1/rules/:id", module: "rules" },
+  { method: "PUT", path: "/api/v1/rules/:id", module: "rules", lanOnly: true },
   { method: "GET", path: "/api/v1/rules/:id/state", module: "rules" },
   { method: "POST", path: "/api/v1/rules/:id/test", module: "rules" },
   { method: "POST", path: "/api/v1/rules/:id/enable", module: "rules" },
