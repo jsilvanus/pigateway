@@ -713,6 +713,9 @@ export const UI_EVENT_TYPES = ["camera", "matrix", "encoder", "atem", "youtube",
 /** Opens the gateway event stream for the UI; the listener passes the query it wants (types are always forced). */
 export type UiEventOpen = (query: string, signal: AbortSignal) => Promise<{ status: number; body: ReadableStream<Uint8Array> | null }>;
 
+/** What the internet relay may do beyond operate routes: setup routes, ATEM/video-mixer routes, and the camera preview. */
+export type RemoteCapability = "setup" | "atem" | "preview";
+
 export interface UiListenerOptions {
   /** Opens the live event stream (SSE) from the gateway. Without it the stream answers 404. */
   openEvents?: UiEventOpen | undefined;
@@ -722,6 +725,13 @@ export interface UiListenerOptions {
   corsOrigins?: string[] | undefined;
   /** Modules this listener serves; undefined = all. A route of a module not in the set answers 404. */
   modules?: ReadonlySet<string> | undefined;
+  /**
+   * Relay only: whether this session may use a remote capability (env gate, soft gate and Tunnus rights, see
+   * ui-setup.ts). Without it the relay refuses setup, ATEM and the preview.
+   */
+  remoteGate?: ((capability: RemoteCapability, session: { role: UiRole; user?: OidcUser; rights?: string[] }) => boolean) | undefined;
+  /** Camera preview HLS base, e.g. http://127.0.0.1:8888 (MediaMTX). Unset = the preview route answers 404. */
+  previewUpstream?: string | undefined;
   logger: FastifyBaseLogger;
 }
 
@@ -842,6 +852,37 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       .send(Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream<Uint8Array>));
   });
 
+  // Camera preview: MediaMTX HLS, read through this listener so the internet relay can reach it behind the Tunnus
+  // login. WebRTC needs UDP straight to the Pi, so it cannot pass the relay; HLS is plain HTTP.
+  app.get("/api/v1/preview/*", async (request, reply) => {
+    const session = await options.auth.authenticate(request, options.role);
+    if (!session) return reply.code(401).send({ error: { code: "LOGIN_REQUIRED", message: "Log in with the PIN" } });
+    if (options.role === "relay" && options.remoteGate?.("preview", session) !== true) {
+      return reply.code(403).send({ error: { code: "PREVIEW_NOT_ON_THIS_LOGIN", message: "The camera preview is not available to this login through the internet relay" } });
+    }
+    if (!options.previewUpstream) return reply.code(404).send({ error: { code: "NOT_FOUND", message: "The camera preview is not configured" } });
+    const rest = String((request.params as { "*"?: string })["*"] ?? "");
+    if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/.test(rest) || rest.split("/").includes("..")) {
+      return reply.code(400).send({ error: { code: "BAD_PATH", message: "Bad preview path" } });
+    }
+    const target = new URL(rest, options.previewUpstream.endsWith("/") ? options.previewUpstream : `${options.previewUpstream}/`);
+    const queryAt = request.url.indexOf("?");
+    if (queryAt >= 0) target.search = request.url.slice(queryAt);
+    const ac = new AbortController();
+    request.raw.on("close", () => ac.abort());
+    let upstream: Response;
+    try {
+      upstream = await fetch(target, { method: "GET", signal: ac.signal });
+    } catch {
+      return reply.code(502).send({ error: { code: "PREVIEW_UNAVAILABLE", message: "The camera preview is not reachable" } });
+    }
+    reply.code(upstream.status);
+    reply.header("content-type", upstream.headers.get("content-type") ?? "application/octet-stream");
+    reply.header("cache-control", "no-store");
+    if (!upstream.body) return reply.send("");
+    return reply.send(Readable.fromWeb(upstream.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>));
+  });
+
   // Module routes. Anything not on the allowlist answers 404, so the listener does not describe the gateway.
   app.route({
     method: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -858,6 +899,13 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       }
       if ((rule.setup || rule.lanOnly) && session.role !== "lan") {
         return reply.code(403).send({ error: { code: "SETUP_NOT_ON_THIS_LISTENER", message: "Setup is not available through the internet relay" } });
+      }
+      // Through the relay, setup and ATEM routes also need the remote gates (env, soft config, Tunnus rights).
+      if (options.role === "relay" && (rule.setup || rule.lanOnly)) {
+        const capability: RemoteCapability = rule.setup ? "setup" : "atem";
+        if (options.remoteGate?.(capability, session) !== true) {
+          return reply.code(403).send({ error: { code: "REMOTE_GATE_CLOSED", message: `Remote ${capability} is closed for this login` } });
+        }
       }
       // admin: an OIDC picontrol-admin session on the LAN listener. A PIN session is never admin.
       const admin = session.role === "lan" && session.user?.isAdmin === true;
