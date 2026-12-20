@@ -245,3 +245,63 @@ test("module list and YouTube routes are on the allowlist; the module list ignor
   assert.equal((await app.inject({ method: "GET", url: "/api/v1/ui/modules" })).statusCode, 200);
   await app.close();
 });
+
+test("rules: list, state, log, dry run and toggles are on the allowlist; edits are not (404)", async () => {
+  for (const [m, u] of [
+    ["GET", "/api/v1/rules"], ["GET", "/api/v1/rules/log?limit=20"], ["GET", "/api/v1/rules/stream-down"], ["GET", "/api/v1/rules/stream-down/state"],
+    ["POST", "/api/v1/rules/stream-down/test"], ["POST", "/api/v1/rules/stream-down/enable"], ["POST", "/api/v1/rules/stream-down/disable"],
+    ["POST", "/api/v1/rules/enable"], ["POST", "/api/v1/rules/disable"]
+  ] as const) assert.equal(findUiRoute(m, u)?.module, "rules", `${m} ${u}`);
+  // the static log route is its own rule, not the :id one
+  assert.equal(findUiRoute("GET", "/api/v1/rules/log")?.path, "/api/v1/rules/log");
+  for (const [m, u] of [
+    ["PUT", "/api/v1/rules/stream-down"], ["DELETE", "/api/v1/rules/stream-down"], ["POST", "/api/v1/rules"],
+    ["POST", "/api/v1/rules/validate"], ["POST", "/api/v1/rules/test"], ["PUT", "/api/v1/rules/stream-down/enable"]
+  ] as const) assert.equal(findUiRoute(m, u), null, `${m} ${u}`);
+
+  for (const role of ["lan", "relay"] as const) {
+    const { app, calls } = setup(role);
+    const cookie = String((await login(app, "123456")).headers["set-cookie"]).split(";")[0] ?? "";
+    assert.equal((await app.inject({ method: "GET", url: "/api/v1/rules/log", headers: { cookie } })).statusCode, 200, `${role} log`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/stream-down/disable", headers: { cookie }, payload: { for: "30m" } })).statusCode, 200, `${role} disable`);
+    assert.equal((await app.inject({ method: "PUT", url: "/api/v1/rules/stream-down", headers: { cookie }, payload: {} })).statusCode, 404, `${role} PUT`);
+    assert.equal((await app.inject({ method: "DELETE", url: "/api/v1/rules/stream-down", headers: { cookie } })).statusCode, 404, `${role} DELETE`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules", headers: { cookie }, payload: {} })).statusCode, 404, `${role} create`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/validate", headers: { cookie }, payload: {} })).statusCode, 404, `${role} validate`);
+    assert.equal((await app.inject({ method: "POST", url: "/api/v1/rules/test", headers: { cookie }, payload: {} })).statusCode, 404, `${role} inline test`);
+    assert.deepEqual(calls, ["GET /api/v1/rules/log rules", "POST /api/v1/rules/stream-down/disable rules"]);
+    await app.close();
+  }
+});
+
+test("rules: a viewer reads but cannot toggle; the module filter hides rules unless it is listed", async () => {
+  const viewer = buildUiListener({
+    role: "lan",
+    auth: { ...createOpenAuth(), authenticate: () => ({ role: "viewer" }) },
+    forward: async () => ({ statusCode: 200, contentType: "application/json", body: "{}" }),
+    logger
+  });
+  assert.equal((await viewer.inject({ method: "GET", url: "/api/v1/rules" })).statusCode, 200);
+  assert.equal((await viewer.inject({ method: "POST", url: "/api/v1/rules/stream-down/disable", payload: { for: "5m" } })).statusCode, 403);
+  assert.equal((await viewer.inject({ method: "POST", url: "/api/v1/rules/enable" })).statusCode, 403);
+  await viewer.close();
+
+  const filtered = buildUiListener({
+    role: "lan",
+    auth: createOpenAuth(),
+    forward: async () => ({ statusCode: 200, contentType: "application/json", body: "{}" }),
+    modules: new Set(["matrix"]),
+    logger
+  });
+  assert.equal((await filtered.inject({ method: "GET", url: "/api/v1/rules" })).statusCode, 404);
+  await filtered.close();
+  const listed = buildUiListener({
+    role: "lan",
+    auth: createOpenAuth(),
+    forward: async () => ({ statusCode: 200, contentType: "application/json", body: "{}" }),
+    modules: new Set(["rules"]),
+    logger
+  });
+  assert.equal((await listed.inject({ method: "GET", url: "/api/v1/rules" })).statusCode, 200);
+  await listed.close();
+});

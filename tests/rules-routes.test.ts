@@ -12,6 +12,7 @@ import { RuleStore } from "../src/rules/store.js";
 import { AuditLog } from "../src/rules/audit.js";
 import { parseGroupRights, rightsForGroups, hasRight } from "../src/auth/rights.js";
 import type { GatewayEvent } from "../src/events.js";
+import { UI_ADMIN_HEADER, UI_FORWARD_HEADER, UI_FORWARD_TOKEN, UI_ROLE_HEADER } from "../src/pisound/dsp-caller.js";
 
 const LAN_IP = "192.168.1.20";
 const REMOTE_IP = "203.0.113.7";
@@ -465,4 +466,86 @@ test("rules rights in the presets: operator gets operate only, admin everything"
   const admin = rightsForGroups(GROUP_RIGHTS, ["admins"]);
   assert.equal(hasRight(admin, "rules", "admin"), true);
   assert.equal(hasRight(admin, "rules", "write"), true);
+});
+
+// ---------------------------------------------------------------- calls forwarded by the picontrol UI listeners
+
+/**
+ * A call the UI forward makes: in-process, with the gateway's API key attached (ui-setup.ts), the process-local forward
+ * secret, the listener role and the admin flag. Off the LAN (127.0.0.1) like the real forward; lan comes from the role.
+ */
+function forwarded(app: FastifyInstance, method: string, url: string, role: "lan" | "relay", options: { admin?: boolean } = {}, payload?: unknown) {
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${API_KEY}`,
+    [UI_FORWARD_HEADER]: UI_FORWARD_TOKEN,
+    [UI_ROLE_HEADER]: role,
+  };
+  if (options.admin) headers[UI_ADMIN_HEADER] = "1";
+  return app.inject({ method: method as "GET", url, remoteAddress: "127.0.0.1", headers, ...(payload !== undefined ? { payload: payload as object } : {}) });
+}
+
+test("a forwarded call with the API key cannot edit, set live or armed, or permanently enable", async () => {
+  const h = harness({ apiKey: API_KEY });
+  await call(h.app, "PUT", "/api/v1/rules/fwd-edit", lan(WRITER), rule("fwd-edit"));
+  await call(h.app, "PUT", "/api/v1/rules/fwd-off", lan(WRITER), rule("fwd-off", { enabled: false }));
+
+  const put = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "lan", {}, rule("fwd-edit"));
+  assert.equal(put.statusCode, 403, "PUT of an existing rule");
+  assert.equal(put.json().error.code, "FORBIDDEN");
+  const create = await forwarded(h.app, "POST", "/api/v1/rules", "lan", {}, rule("fwd-new"));
+  assert.equal(create.statusCode, 403, "create");
+  const live = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "lan", {}, rule("fwd-edit", { mode: "live", armed: true }));
+  assert.equal(live.statusCode, 403, "live and armed");
+  assert.equal(h.store.get("fwd-edit")?.mode, "dry", "nothing was saved");
+  assert.equal(h.store.get("fwd-new"), undefined);
+
+  const permanent = await forwarded(h.app, "POST", "/api/v1/rules/fwd-off/enable", "lan");
+  assert.equal(permanent.statusCode, 403, "permanent enable is an edit");
+  assert.equal(permanent.json().error.code, "FORBIDDEN");
+  assert.equal(h.store.get("fwd-off")?.enabled, false);
+});
+
+test("a forwarded admin (LAN listener admin flag) may edit; the flag is the only source of rules:admin", async () => {
+  const h = harness({ apiKey: API_KEY });
+  const res = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-admin", "lan", { admin: true }, rule("fwd-admin", { mode: "live", armed: true }));
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.json().armed, true);
+});
+
+test("a forwarded operate can disable with for, read the list, state and log, and enable a temporary disable", async () => {
+  const h = harness({ apiKey: API_KEY });
+  await call(h.app, "PUT", "/api/v1/rules/fwd-op", lan(WRITER), rule("fwd-op"));
+
+  const off = await forwarded(h.app, "POST", "/api/v1/rules/fwd-op/disable", "lan", {}, { for: "30m" });
+  assert.equal(off.statusCode, 200);
+  assert.ok(off.json().state.disabledUntil);
+  assert.equal((await forwarded(h.app, "GET", "/api/v1/rules", "lan")).statusCode, 200);
+  assert.equal((await forwarded(h.app, "GET", "/api/v1/rules/fwd-op", "lan")).statusCode, 200);
+  assert.equal((await forwarded(h.app, "GET", "/api/v1/rules/fwd-op/state", "lan")).statusCode, 200);
+  assert.equal((await forwarded(h.app, "GET", "/api/v1/rules/log?limit=5", "lan")).statusCode, 200);
+  assert.equal((await forwarded(h.app, "POST", "/api/v1/rules/fwd-op/enable", "lan")).statusCode, 200);
+  assert.equal(h.engine.getRuleState("fwd-op")?.enabled, true);
+});
+
+test("a forwarded relay call (off the LAN) toggles but cannot edit", async () => {
+  const h = harness({ apiKey: API_KEY });
+  await call(h.app, "PUT", "/api/v1/rules/fwd-relay", lan(WRITER), rule("fwd-relay"));
+  assert.equal((await forwarded(h.app, "POST", "/api/v1/rules/fwd-relay/disable", "relay", {}, { for: "10m" })).statusCode, 200);
+  assert.equal((await forwarded(h.app, "POST", "/api/v1/rules/fwd-relay/enable", "relay")).statusCode, 200);
+  assert.equal((await forwarded(h.app, "PUT", "/api/v1/rules/fwd-relay", "relay", {}, rule("fwd-relay"))).json().error.code, "lan_only");
+  assert.equal((await forwarded(h.app, "POST", "/api/v1/rules", "relay", {}, rule("fwd-relay-new"))).json().error.code, "lan_only");
+  assert.equal((await forwarded(h.app, "POST", "/api/v1/rules/fwd-relay/test", "relay", {}, { replay: true })).statusCode, 200, "dry run is read-level");
+});
+
+test("the forward secret and role headers without the secret grant nothing: a remote client cannot fake the forward", async () => {
+  const h = harness();
+  await call(h.app, "PUT", "/api/v1/rules/fake", lan(WRITER), rule("fake"));
+  const res = await h.app.inject({
+    method: "POST",
+    url: "/api/v1/rules/fake/disable",
+    remoteAddress: REMOTE_IP,
+    headers: { [UI_ROLE_HEADER]: "lan", [UI_ADMIN_HEADER]: "1" },
+    payload: {},
+  });
+  assert.equal(res.json().error.code, "FORBIDDEN", "no forward secret, so the role headers grant no operate and no admin");
 });

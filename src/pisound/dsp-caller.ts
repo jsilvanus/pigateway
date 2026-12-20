@@ -29,7 +29,11 @@ export const UI_FORWARD_TOKEN = randomBytes(32).toString("hex");
 export const UI_ROLE_HEADER = "x-pigateway-ui-role";
 export const UI_ADMIN_HEADER = "x-pigateway-ui-admin";
 
-function fromUiForward(request: FastifyRequest): boolean {
+/**
+ * True when the call is the picontrol UI forward's in-process call (ui-setup.ts), proven by the process-local secret.
+ * Shared by the DSP and rules callers; a forwarded call's rights never come from the gateway API key it carries.
+ */
+export function isUiForward(request: FastifyRequest): boolean {
   const given = request.headers[UI_FORWARD_HEADER];
   if (typeof given !== "string") return false;
   const a = Buffer.from(given);
@@ -38,7 +42,7 @@ function fromUiForward(request: FastifyRequest): boolean {
 }
 
 export function dspCaller(request: FastifyRequest, authAllowedHosts?: string[]): DspCaller {
-  if (fromUiForward(request)) {
+  if (isUiForward(request)) {
     const lan = request.headers[UI_ROLE_HEADER] === "lan";
     return { lan, admin: lan && request.headers[UI_ADMIN_HEADER] === "1" };
   }

@@ -22,7 +22,11 @@ allowlist of module routes (`src/ui/ui-listener.ts`, `UI_ROUTES`); everything el
 
 ## Module filter
 
-`PIGATEWAY_UI_MODULES` (comma list: `matrix,pivoice,piencoder,pitube`; unset = all) limits both listeners to those modules. Routes of other modules answer 404. Use the same names as picontrol's `VITE_PICONTROL_MODULES`; names with no gateway route (such as `outputs`) are ignored.
+`PIGATEWAY_UI_MODULES` (comma list: `matrix,pivoice,piencoder,pitube`; unset = all) limits both listeners to those modules. Routes of other modules answer 404. Use the same names as picontrol's `VITE_PICONTROL_MODULES`; names with no gateway route (such as `outputs`) are ignored. The event rules panel needs `rules` in the list (the rules routes answer 404 without it), and it needs `PIGATEWAY_RULES_DIR` on the gateway.
+
+## Event rules on the UI listeners
+
+`rules` serves the list, state, log, dry run and enable/disable routes listed in `UI_ROUTES` (`src/ui/ui-listener.ts`). Rule create, edit, delete and validate are API-only. The forwarded call holds `rules:operate` (and `rules:admin` only for a LAN admin), never the gateway API key's rights; see [event-rules.md](event-rules.md#rights). Viewers can read but not toggle.
 
 ## piprogram on the relay
 

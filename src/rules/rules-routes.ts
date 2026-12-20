@@ -15,8 +15,9 @@
  *
  * Who is calling comes from createRulesCaller: a verified Tunnus user (their groups mapped through
  * PIGATEWAY_OIDC_GROUP_RIGHTS, and the gateway's admin group counts as rules:admin), the API key (every rules right),
- * and the LAN decision. The audit actor is the verified name when there is one, else the x-actor header that other
- * routes also read, else "unknown".
+ * and the LAN decision. A call forwarded by the picontrol UI listeners holds only rules:operate, plus rules:admin when the
+ * LAN listener marks it admin; the API key that the forward attaches grants nothing there. The audit actor is the
+ * verified name when there is one, else the x-actor header that other routes also read, else "unknown".
  *
  * Without a rules service the routes answer 503 RULES_NOT_CONFIGURED (registerRulesRoutes with no dependencies).
  * Errors use the gateway's { error: { code, message } } shape.
@@ -26,7 +27,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { OidcUser } from "../auth/oidc.js";
 import { hasRight, rightsForGroups, type GroupRights, type Level } from "../auth/rights.js";
-import { dspCaller } from "../pisound/dsp-caller.js";
+import { dspCaller, isUiForward } from "../pisound/dsp-caller.js";
 import type { AuditLog, AuditFilter } from "./audit.js";
 import { RULE_AUDIT_KINDS, type RuleAuditKind, type RuleRuntimeState, type RulesEngine } from "./engine.js";
 import { validateRule } from "./schema.js";
@@ -107,14 +108,19 @@ export function createRulesCaller(options: RulesCallerOptions): RulesCallerResol
     const headerActor = typeof label === "string" && label.trim() ? label.trim() : undefined;
     const user = (request as unknown as { user?: OidcUser }).user;
     let actor = headerActor ?? "unknown";
-    if (user) {
+    if (isUiForward(request)) {
+      // The picontrol UI forward runs the call in-process and attaches the gateway's API key (ui-setup.ts). That key
+      // must not grant rules:admin here: a UI call holds rules:operate, and rules:admin only via dspCaller's admin flag below.
+      rights.add("rules:operate");
+      actor = headerActor ?? "picontrol-ui";
+    } else if (user) {
       for (const right of rightsForGroups(options.groupRights, user.groups)) rights.add(right);
       actor = user.name || user.email || user.sub;
     } else if (options.apiKey !== undefined && sameSecret(presentedKey(request), options.apiKey)) {
       rights.add("rules:admin");
       actor = headerActor ?? "api-key";
     }
-    // dspCaller's admin is the gateway's admin group (Tunnus user), which covers rules:admin too.
+    // dspCaller's admin: the gateway's admin group (Tunnus user), or on the UI forward the LAN listener's admin flag.
     if (dsp.admin) rights.add("rules:admin");
     return { lan: dsp.lan, actor, rights };
   };

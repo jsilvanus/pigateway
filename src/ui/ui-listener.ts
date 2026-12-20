@@ -15,7 +15,7 @@ import type { OidcUser, OidcVerifier } from "../auth/oidc.js";
  */
 
 export type UiRole = "lan" | "relay" | "viewer";
-export type UiModule = "pimatrix" | "pivoice" | "piencoder" | "pitube" | "piradio" | "pisound" | "pitally" | "pigraphics" | "piprogram" | "pirundown" | "pipoe" | "pistorage" | "piagent" | "pinotify" | "pitimer" | "piperception" | "pispace" | "picam" | "piswitch" | "ui";
+export type UiModule = "pimatrix" | "pivoice" | "piencoder" | "pitube" | "piradio" | "pisound" | "pitally" | "pigraphics" | "piprogram" | "pirundown" | "pipoe" | "pistorage" | "piagent" | "pinotify" | "pitimer" | "piperception" | "pispace" | "picam" | "piswitch" | "rules" | "ui";
 export type UiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface UiRouteRule {
@@ -381,6 +381,19 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/spatial/solve-ptz", module: "pispace" },
   { method: "POST", path: "/api/v1/spatial/project", module: "pispace" },
   { method: "POST", path: "/api/v1/spatial/triangulate", module: "pispace" },
+
+  // event rules (rules-routes.ts): list, state, log, dry run and enable/disable only. Create, edit, delete and the
+  // validate and inline-test routes are API-only and not listed here. The static /log route comes before /:id so it
+  // is not read as a rule id. Enable and disable check their own rights (operate, or write for a permanent enable).
+  { method: "GET", path: "/api/v1/rules", module: "rules" },
+  { method: "GET", path: "/api/v1/rules/log", module: "rules" },
+  { method: "GET", path: "/api/v1/rules/:id", module: "rules" },
+  { method: "GET", path: "/api/v1/rules/:id/state", module: "rules" },
+  { method: "POST", path: "/api/v1/rules/:id/test", module: "rules" },
+  { method: "POST", path: "/api/v1/rules/:id/enable", module: "rules" },
+  { method: "POST", path: "/api/v1/rules/:id/disable", module: "rules" },
+  { method: "POST", path: "/api/v1/rules/enable", module: "rules" },
+  { method: "POST", path: "/api/v1/rules/disable", module: "rules" },
 ];
 
 interface CompiledRule extends UiRouteRule {
