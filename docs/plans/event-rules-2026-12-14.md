@@ -1,6 +1,21 @@
 # Gateway event rules plan (2026-12-14)
 
-Status: PLAN ONLY. No implementation until Juha approves. Bites are sized for Haiku.
+## Status
+
+- Bites 1-9 done: types and schema, condition evaluator, time engine, engine and bus wiring, persistence and audit, API routes and CLI, dry-run and replay, registry and http actions, docs and sample rules (`docs/event-rules.md`, `docs/examples/rules/`).
+- Pending:
+  - picontrol Rules panel (bite 10, separate repo, asks Juha first).
+  - pitimer hookup (bite 11, separate repo; optional, pitimer can already call the enable and disable endpoints).
+  - Pi deploy (bite 12, needs Juha's OK).
+  - Verify pinotify `POST /api/v1/notify` body shape `{contact, subject, body}` before any live notify rule.
+- Decisions in force:
+  - Device actions only through the master switch `PIGATEWAY_RULES_ACT` plus `live` and `armed`.
+  - Sound is never a rule action.
+  - Notify goes only to Juha's contact.
+
+Original plan below (the plan's bite list and open questions are unchanged).
+
+Bites are sized for Haiku.
 
 ## Goal
 

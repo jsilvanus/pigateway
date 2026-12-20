@@ -1,0 +1,29 @@
+{
+  "id": "telemetry-silent",
+  "name": "PiVoice or PiSound telemetry silent for 60 seconds",
+  "enabled": true,
+  "mode": "dry",
+  "armed": false,
+  "tags": ["service", "telemetry"],
+  "trigger": { "events": ["pivoice", "pisound"] },
+  "when": {
+    "any": [
+      { "field": "pivoice.stale", "op": "eq", "value": true },
+      { "field": "pisound.stale", "op": "eq", "value": true }
+    ],
+    "for": "60s"
+  },
+  "window": { "days": ["sun"], "from": "08:30", "to": "13:00", "tz": "Europe/Helsinki" },
+  "staleAfter": "120s",
+  "cooldown": "15m",
+  "rearm": "on-false",
+  "then": [
+    {
+      "type": "notify",
+      "contact": "<contact-slug>",
+      "subject": "Audio telemetry silent",
+      "body": "PiVoice or PiSound has sent no telemetry for over 60 seconds (detected at {{time}})."
+    }
+  ],
+  "else": []
+}
