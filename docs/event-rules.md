@@ -112,7 +112,7 @@ Each rule also has a loop guard: a rule never reacts to events its own actions p
 
 | `type` | Fields | Runs when | Effect |
 |---|---|---|---|
-| `notify` | `contact`, `subject` (1-200), `body` (1-2000) | rule `live` | Sends through pinotify to the named contact slug (`[a-z0-9-]`, up to 64). `{{time}}` and `{{rule}}` are filled in. |
+| `notify` | `contact`, `subject` (1-200), `body` (1-1000) | rule `live` | Sends an email through pinotify (`{channel:"email", contact, subject, text, trigger:"rule"}`; `body` goes in `text`) to the named contact slug (`[a-z0-9-]`, up to 64). `{{time}}` and `{{rule}}` are filled in. |
 | `emit` | `data` (optional object) | rule `live` | Publishes a `rule` event on the bus (`ruleId`, `name`, `state`, `reason`, `at`, `actor`, `depth`, `detail`). Other consumers, such as picontrol, can react to it. |
 | `rule` | `ruleId`, `enabled` (boolean), `for` (optional duration) | rule `live` | Enables or disables another rule. A rule cannot target itself. `for` makes a temporary disable that re-enables by itself. |
 | `action` | `id` (for example `atem.cut`), `params` (optional object) | master switch on, rule `live`, rule `armed` | Runs an ActionRegistry action as actor `rule:<id>`. |
@@ -304,7 +304,7 @@ Limits to know before you rely on it:
 1. **Write the rule dry.** Save it with `mode: "dry"` and `armed: false`. Validate it first.
 2. **Replay.** Run `POST /api/v1/rules/:id/test` with `{"replay": true}` against recent events. Check the leaf trace and the "would run" list.
 3. **Watch in dry.** Enable it and let it run for a service or two. Check `GET /api/v1/rules/log` for `would-have-run` entries and for suppressed fires.
-4. **Check the notify path.** Confirm that pinotify accepts `POST /api/v1/notify` with the body `{contact, subject, body}` before a `live` notify rule (open item in the plan).
+4. **Check the notify path.** The body shape matches pinotify (`channel`, `contact`, `text`, `subject`, `trigger`; verified against pinotify `src/app.ts` 2026-12-20). Make sure the contact slug exists and has email consent.
 5. **Promote to live.** A LAN admin sets `mode: "live"`. Actions stay off: `PIGATEWAY_RULES_ACT` stays `off` and nothing is armed.
 6. **Arm only with a decision.** Only after the master switch is turned on, and only for a rule whose `action` or `http` steps have been tested. Today this is out of scope for the starter rules, which only notify and toggle.
 

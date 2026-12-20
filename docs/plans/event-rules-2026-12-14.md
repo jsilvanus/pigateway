@@ -7,7 +7,7 @@
   - picontrol Rules panel (bite 10, separate repo, asks Juha first).
   - pitimer hookup (bite 11, separate repo; optional, pitimer can already call the enable and disable endpoints).
   - Pi deploy (bite 12, needs Juha's OK).
-  - Verify pinotify `POST /api/v1/notify` body shape `{contact, subject, body}` before any live notify rule.
+  - pinotify body shape verified 2026-12-20: `{channel, contact, text, subject, trigger}`; the rules notifier sends email with `body` as `text`.
 - Decisions in force:
   - Device actions only through the master switch `PIGATEWAY_RULES_ACT` plus `live` and `armed`.
   - Sound is never a rule action.
