@@ -890,8 +890,10 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
     reply.header("cache-control", "no-store");
     const location = upstream.headers.get("location");
     if (location) {
+      // Relative to the requested file, so the browser resolves it under whatever prefix the relay is served from.
+      // The VPS serves the relay under /picontrol, which this listener does not see: an absolute path would miss it.
       const abs = new URL(location, target);
-      reply.header("location", `/api/v1/preview${abs.pathname}${abs.search}`);
+      reply.header("location", `${abs.pathname.split("/").pop() ?? ""}${abs.search}`);
     }
     const setCookies = upstream.headers.getSetCookie?.() ?? [];
     if (setCookies.length > 0) reply.header("set-cookie", setCookies);
