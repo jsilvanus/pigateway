@@ -180,7 +180,7 @@ Also read: `PIGATEWAY_URL` (CLI base URL, default `http://127.0.0.1:3000`) and `
 | write | group rights that name `rules:write` explicitly, and `@admin` | create, replace and delete rules, on the LAN only. |
 | admin | `@admin` (`rules:admin`), and the gateway's admin group | set `mode: "live"` or `armed: true`. Also covers write and operate. |
 
-- The API key holds every rules right when a caller presents it directly. A call that the picontrol UI listeners forward holds only `rules:operate`, plus `rules:admin` when the LAN listener marks it admin. The forward attaches the API key too, but that key grants nothing there, so a picontrol PIN session cannot write or set live.
+- The API key holds every rules right when a caller presents it directly. A call that the picontrol UI listeners forward holds `rules:operate`, plus `rules:write` on the LAN listener, and `rules:admin` when the LAN listener marks it admin. The forward attaches the API key too, but that key grants nothing there, so a picontrol session off the LAN cannot write, and no UI session can set live without the admin flag.
 - Map Tunnus groups with `PIGATEWAY_OIDC_GROUP_RIGHTS`, for example `<group>=rules:write`. Group names are the parish's own and stay in the deploy environment.
 - **LAN only for edits.** Create, replace and delete need the caller on the LAN, the same decision as `dsp-caller.ts` (picontrol's LAN listener or `PIGATEWAY_AUTH_ALLOWED_HOSTS`). Enable and disable do not need the LAN.
 - A writer can save a rule only in `dry` with `armed` false. Going `live` or setting `armed` needs admin.
@@ -255,7 +255,8 @@ curl -s -X POST "http://<gateway>:3000/api/v1/rules/disable?tag=service" \
 ```
 
 - **pitimer** can call these endpoints from its own timers, with no code change in pigateway. Use the gateway key, and keep the timer's `for` no longer than the planned pause.
-- **picontrol** can show a toggle per rule and call the same endpoints. Its PIN session may disable and enable, but not edit. The UI listeners serve only `GET /api/v1/rules`, `GET /api/v1/rules/log`, `GET /api/v1/rules/:id`, `GET /api/v1/rules/:id/state`, `POST /api/v1/rules/:id/test`, `POST /api/v1/rules/:id/enable` and `/disable`, and `POST /api/v1/rules/enable` and `/disable` (tag groups). Create, replace, delete and validate are not offered there. Viewers cannot toggle.
+- **picontrol** shows a toggle per rule, and calls the same endpoints. Its PIN session may disable and enable, but not edit. The UI listeners serve `GET /api/v1/rules`, `GET /api/v1/rules/log`, `GET /api/v1/rules/:id`, `GET /api/v1/rules/:id/state`, `POST /api/v1/rules/validate`, `POST /api/v1/rules/:id/test`, `POST /api/v1/rules/:id/enable` and `/disable`, and `POST /api/v1/rules/enable` and `/disable` (tag groups). Viewers cannot toggle.
+- **picontrol editor (LAN only).** On the LAN listener (role `lan`) the UI also offers `POST /api/v1/rules` (create) and `PUT /api/v1/rules/:id` (replace). The relay listener refuses both with 403. The forwarded call holds `rules:write`, so a dry rule can be saved from the UI. Going `live` or `armed` still needs the LAN admin flag (`rules:admin`). Delete and the inline dry run stay API-only.
 - A rule can do it too, with a `rule` action: `{ "type": "rule", "ruleId": "stream-down", "enabled": false, "for": "30m" }`. This is the one way rules change each other, and a rule cannot target itself.
 - A disabled rule drops its pending `for` timers and does not evaluate. Its disable and enable are audited.
 - A temporary disable survives a restart: it is stored in `rules-state.json` with its expiry.

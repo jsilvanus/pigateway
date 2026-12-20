@@ -484,24 +484,36 @@ function forwarded(app: FastifyInstance, method: string, url: string, role: "lan
   return app.inject({ method: method as "GET", url, remoteAddress: "127.0.0.1", headers, ...(payload !== undefined ? { payload: payload as object } : {}) });
 }
 
-test("a forwarded call with the API key cannot edit, set live or armed, or permanently enable", async () => {
+test("a forwarded call with the API key grants nothing; a LAN forward may save dry rules but not live or armed", async () => {
   const h = harness({ apiKey: API_KEY });
   await call(h.app, "PUT", "/api/v1/rules/fwd-edit", lan(WRITER), rule("fwd-edit"));
-  await call(h.app, "PUT", "/api/v1/rules/fwd-off", lan(WRITER), rule("fwd-off", { enabled: false }));
 
-  const put = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "lan", {}, rule("fwd-edit"));
-  assert.equal(put.statusCode, 403, "PUT of an existing rule");
-  assert.equal(put.json().error.code, "FORBIDDEN");
+  // LAN UI forward: rules:write on the LAN, so a dry replace and a dry create are saved.
+  const put = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "lan", {}, rule("fwd-edit", { name: "Renamed" }));
+  assert.equal(put.statusCode, 200, "dry replace from the LAN UI");
   const create = await forwarded(h.app, "POST", "/api/v1/rules", "lan", {}, rule("fwd-new"));
-  assert.equal(create.statusCode, 403, "create");
+  assert.equal(create.statusCode, 201, "dry create from the LAN UI");
+  assert.equal(h.store.get("fwd-new")?.mode, "dry");
+
+  // Going live or armed still needs the admin flag, which the forward does not have here.
   const live = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "lan", {}, rule("fwd-edit", { mode: "live", armed: true }));
   assert.equal(live.statusCode, 403, "live and armed");
-  assert.equal(h.store.get("fwd-edit")?.mode, "dry", "nothing was saved");
-  assert.equal(h.store.get("fwd-new"), undefined);
+  assert.equal(live.json().error.code, "FORBIDDEN");
+  assert.equal(h.store.get("fwd-edit")?.mode, "dry", "nothing live was saved");
+  assert.equal(h.store.get("fwd-edit")?.name, "Renamed");
 
-  const permanent = await forwarded(h.app, "POST", "/api/v1/rules/fwd-off/enable", "lan");
+  // Off the LAN (relay listener) nothing is saved.
+  const relay = await forwarded(h.app, "PUT", "/api/v1/rules/fwd-edit", "relay", {}, rule("fwd-edit", { name: "Off LAN" }));
+  assert.equal(relay.statusCode, 403, "edit from the relay listener");
+  assert.equal(h.store.get("fwd-edit")?.name, "Renamed");
+});
+
+test("a forwarded call off the LAN cannot permanently enable a rule", async () => {
+  const h = harness({ apiKey: API_KEY });
+  await call(h.app, "PUT", "/api/v1/rules/fwd-off", lan(WRITER), rule("fwd-off", { enabled: false }));
+  const permanent = await forwarded(h.app, "POST", "/api/v1/rules/fwd-off/enable", "relay");
   assert.equal(permanent.statusCode, 403, "permanent enable is an edit");
-  assert.equal(permanent.json().error.code, "FORBIDDEN");
+  assert.equal(permanent.json().error.code, "lan_only");
   assert.equal(h.store.get("fwd-off")?.enabled, false);
 });
 
