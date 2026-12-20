@@ -264,6 +264,26 @@ test("UI Listener: withOidcAuth supports Bearer token and login via Tunnus token
   });
   assert.equal(viewerGet.statusCode, 200);
 
+  // 2b. Exact picontrol-admin group receives full admin rights in the UI session
+  const adminToken = await makeToken({ groups: ["parish/riihimaki/picontrol-admin"] });
+  const adminSession = await app.inject({
+    method: "GET",
+    url: "/ui/api/session",
+    headers: { authorization: `Bearer ${adminToken}` }
+  });
+  assert.equal(adminSession.statusCode, 200);
+  const adminBody = adminSession.json();
+  assert.equal(adminBody.role, "lan");
+  assert.equal(adminBody.user.isAdmin, true);
+  assert.deepEqual(adminBody.rights, ["*:admin", "*:write", "*:read"]);
+
+  // 2c. The same admin on the internet relay listener also gets the lan role and full admin rights
+  const relayAuth = withOidcAuth(createPinAuth({ pin: "secret123", sameSite: "None", secure: true }), verifier, "relay");
+  const relayReq = { headers: { authorization: `Bearer ${adminToken}` }, cookies: {} } as any;
+  const relaySession = await relayAuth.authenticate(relayReq, "relay");
+  assert.equal(relaySession?.role, "lan");
+  assert.deepEqual(relaySession?.rights, ["*:admin", "*:write", "*:read"]);
+
   // 3. Login with Tunnus token -> establishes session cookie
   const loginRes = await app.inject({
     method: "POST",

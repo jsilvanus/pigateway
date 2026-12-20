@@ -81,12 +81,14 @@ export function createUiListeners(
 
   const lanAuth = withOidcAuth(
     withTrustedAddresses(createPinAuth({ pin: config.uiPin }), config.uiLanTrustedIps ?? []),
-    oidcVerifier
+    oidcVerifier,
+    "lan"
   );
   // The relay's page is on another site (the Pi's own domain), so its cookie is SameSite=None; Secure.
   const relayAuth = withOidcAuth(
     createPinAuth({ pin: config.uiPin, sameSite: "None", secure: true }),
-    oidcVerifier
+    oidcVerifier,
+    "relay"
   );
   const forward = createUiForward(app, config);
   // The event stream is read from the gateway's own HTTP port (inject cannot stream), with the key added here.
