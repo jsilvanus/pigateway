@@ -900,9 +900,12 @@ export class ActionRegistry {
       const baseUrl = this.config.pigraphicsApiUrl ?? "http://127.0.0.1:3201";
       if (op === "show") {
         const templateId = String(params.templateId ?? "lower-third-speaker");
+        // PiGraphics reads template fields from `bindings`; `data` is kept for older callers.
+        const fields = params.data ?? {};
         const res = await this.postJson(`${baseUrl}/api/v1/graphics/active/show`, {
           templateId,
-          data: params.data ?? {},
+          data: fields,
+          bindings: fields,
           durationMs: params.durationMs
         });
         return { ok: res.ok, action: actionId, target: "graphics:show", result: res.data, error: res.error };
