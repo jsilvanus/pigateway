@@ -73,6 +73,7 @@ import { registerStorageRoutes } from "./storage/storage-routes.js";
 import { PiAgentClient } from "./piagent/client.js";
 import { registerAgentRoutes } from "./piagent/agent-routes.js";
 import { PiNotifyClient } from "./notify/client.js";
+import { pinotifyBody } from "./rules/notify-body.js";
 import { RulesEngine, systemClock } from "./rules/engine.js";
 import { RuleStore } from "./rules/store.js";
 import { AuditLog } from "./rules/audit.js";
@@ -514,7 +515,8 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     const rulesEngine = new RulesEngine({
       broker: eventBroker,
       clock: systemClock,
-      notify: { send: (contact, subject, body) => pinotifyClient.send({ contact, subject, body }) },
+      // pinotify POST /api/v1/notify: {channel, contact, text<=1000, subject<=200, trigger<=40}. Rules notify by email.
+      notify: { send: (contact, subject, body) => pinotifyClient.send(pinotifyBody(contact, subject, body)) },
       ctxWorld: () => worldStateAggregator.get(),
       logger: app.log,
       actionsEnabled: config.rulesActEnabled,

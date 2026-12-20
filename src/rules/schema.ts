@@ -388,7 +388,7 @@ function readNotify(obj: Obj, where: string, ctx: Ctx): RuleAction {
     type: "notify",
     contact: readId(obj["contact"], `${where}.contact`, ctx),
     subject: readText(obj["subject"], `${where}.subject`, 1, 200, ctx),
-    body: readText(obj["body"], `${where}.body`, 1, 2000, ctx),
+    body: readText(obj["body"], `${where}.body`, 1, 1000, ctx),
   };
 }
 
