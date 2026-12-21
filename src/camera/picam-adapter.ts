@@ -201,18 +201,15 @@ export class HttpPicamCameraAdapter implements CameraAdapter {
   }
 
   async startStream(): Promise<string | null> {
-    const res = await this.request<{ streamUrl?: string }>(`/api/v1/cameras/${this.id}/stream`, "POST", {
-      action: "start"
-    });
+    // PiCam serves start and stop as separate routes (…/stream/start, …/stream/stop).
+    const res = await this.request<{ streamUrl?: string }>(`/api/v1/cameras/${this.id}/stream/start`, "POST");
     this.snapshot.streaming = true;
     this.snapshot.streamUrl = res.streamUrl ?? null;
     return this.snapshot.streamUrl;
   }
 
   async stopStream(): Promise<void> {
-    await this.request(`/api/v1/cameras/${this.id}/stream`, "POST", {
-      action: "stop"
-    });
+    await this.request(`/api/v1/cameras/${this.id}/stream/stop`, "POST");
     this.snapshot.streaming = false;
     this.snapshot.streamUrl = null;
   }
