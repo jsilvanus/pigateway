@@ -69,6 +69,8 @@ export function makeRemoteGate(config: AppConfig, log: FastifyInstance["log"]): 
   return (capability, session) => {
     if (!config.uiRemoteAdmin) return false;
     if (config.uiRemoteGateFile && softGateClosed(config.uiRemoteGateFile, capability, log)) return false;
+    // Temporary exception: a PIN session (no Tunnus user) may see the previews through the relay while this is on.
+    if (capability === "preview" && !session.user && config.uiRemotePinPreview) return true;
     const need = capability === "preview" ? "*:write" : "*:admin";
     return (session.rights ?? []).includes(need);
   };
