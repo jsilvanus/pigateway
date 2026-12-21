@@ -8,7 +8,11 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
     try {
       return await fn();
     } catch (err: unknown) {
-      const error = err as { statusCode?: number; code?: string; message?: string };
+      const error = err as { statusCode?: number; code?: string; message?: string; payload?: unknown };
+      // Keep PiGraphics' own error body when it has one (validation details, a full library's entries).
+      if (error.payload && typeof error.payload === "object" && error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+        return reply.code(error.statusCode).send(error.payload);
+      }
       return reply.code(error.statusCode ?? 502).send({
         error: { code: error.code ?? "GRAPHICS_ERROR", message: error.message }
       });
@@ -56,6 +60,22 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
 
   app.delete<{ Params: { id: string } }>("/api/v1/graphics/templates/:id", async (request, reply) => {
     return handle(() => client.deleteTemplate(request.params.id), reply);
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/graphics/templates/:id/duplicate", async (request, reply) => {
+    return handle(() => client.duplicateTemplate(request.params.id), reply);
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/graphics/templates/:id/library", async (request, reply) => {
+    return handle(() => client.listTemplateLibrary(request.params.id), reply);
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/graphics/templates/:id/library", async (request, reply) => {
+    return handle(() => client.addTemplateLibraryEntry(request.params.id, request.body), reply);
+  });
+
+  app.delete<{ Params: { id: string; entryId: string } }>("/api/v1/graphics/templates/:id/library/:entryId", async (request, reply) => {
+    return handle(() => client.deleteTemplateLibraryEntry(request.params.id, request.params.entryId), reply);
   });
 
   const withCreator = (request: { user?: { sub?: string } }, body: unknown): unknown => {

@@ -1743,11 +1743,17 @@
     "/api/v1/youtube/quota": {
       "get": {
         "operationId": "getYoutubeQuota",
-        "tags": ["PiTube"],
+        "tags": [
+          "PiTube"
+        ],
         "summary": "Estimated YouTube Data API quota used today (read from pitube)",
         "responses": {
-          "200": { "description": "Quota estimate for the current Pacific day: units used, daily limit, remaining, and per-endpoint breakdown" },
-          "502": { "description": "pitube unavailable" }
+          "200": {
+            "description": "Quota estimate for the current Pacific day: units used, daily limit, remaining, and per-endpoint breakdown"
+          },
+          "502": {
+            "description": "pitube unavailable"
+          }
         }
       }
     },
@@ -3694,10 +3700,10 @@
         "tags": [
           "PiTally"
         ],
-        "summary": "Conditional rule catalog from PiTally",
+        "summary": "Get catalog of supported conditional tally rules",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "List of supported conditional rules"
           }
         }
       }
@@ -5236,208 +5242,6 @@
         "tags": [
           "PiTally"
         ],
-        "summary": "List conditional rules of a tally light",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "put": {
-        "operationId": "setTallyLightRules",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Replace the conditional rules of a tally light",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "post": {
-        "operationId": "addTallyLightRule",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Add a conditional rule to a tally light",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/lights/{id}/rules/{ruleId}": {
-      "delete": {
-        "operationId": "deleteTallyLightRule",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Delete a conditional rule of a tally light",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "ruleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/lights/{id}/segments": {
-      "post": {
-        "operationId": "setTallyLightSegments",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Set individual LED segments on tally light",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Segments updated"
-          }
-        }
-      }
-    },
-    "/api/v1/lights/{id}/state": {
-      "post": {
-        "operationId": "setTallyLightState",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Set tally light state explicitly",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Tally state updated"
-          }
-        }
-      }
-    },
-    "/api/v1/conditionals": {
-      "get": {
-        "operationId": "getTallyConditionals",
-        "tags": [
-          "PiTally"
-        ],
-        "summary": "Get catalog of supported conditional tally rules",
-        "responses": {
-          "200": {
-            "description": "List of supported conditional rules"
-          }
-        }
-      }
-    },
-    "/api/v1/lights/{id}/rules": {
-      "get": {
-        "operationId": "getTallyLightRules",
-        "tags": [
-          "PiTally"
-        ],
         "summary": "Get conditional rules for a tally light",
         "parameters": [
           {
@@ -5548,6 +5352,74 @@
         "responses": {
           "200": {
             "description": "Tally light rule deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/lights/{id}/segments": {
+      "post": {
+        "operationId": "setTallyLightSegments",
+        "tags": [
+          "PiTally"
+        ],
+        "summary": "Set individual LED segments on tally light",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Segments updated"
+          }
+        }
+      }
+    },
+    "/api/v1/lights/{id}/state": {
+      "post": {
+        "operationId": "setTallyLightState",
+        "tags": [
+          "PiTally"
+        ],
+        "summary": "Set tally light state explicitly",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tally state updated"
           }
         }
       }
@@ -12881,299 +12753,299 @@
         }
       }
     },
-      "/api/v1/logging": {
-        "get": {
-          "operationId": "loggingGet",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Timing log state (timing on/off, until, dropped, records). Records never hold caption or transcript text",
-          "responses": {
-            "200": {
-              "description": "Timing log state",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "put": {
-          "operationId": "loggingSet",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Switch the timing log on (ttlMinutes 1-1440, default 240; then it switches itself off) or off",
-          "requestBody": {
-            "required": true,
+    "/api/v1/logging": {
+      "get": {
+        "operationId": "loggingGet",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Timing log state (timing on/off, until, dropped, records). Records never hold caption or transcript text",
+        "responses": {
+          "200": {
+            "description": "Timing log state",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "timing": {
-                      "type": "boolean"
-                    },
-                    "ttlMinutes": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1440
-                    }
-                  },
-                  "required": [
-                    "timing"
-                  ]
-                }
-              }
-            }
-          },
-          "responses": {
-            "200": {
-              "description": "Timing log state",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object"
-                  }
+                  "type": "object"
                 }
               }
             }
           }
         }
       },
-      "/api/v1/logs": {
-        "get": {
-          "operationId": "getLogs",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Recent gateway log lines from memory (oldest first, newest last); read on with since=last",
-          "parameters": [
-            {
-              "name": "since",
-              "in": "query",
-              "description": "Return lines with seq greater than this (the 'last' of the previous answer)",
+      "put": {
+        "operationId": "loggingSet",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Switch the timing log on (ttlMinutes 1-1440, default 240; then it switches itself off) or off",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
               "schema": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            {
-              "name": "limit",
-              "in": "query",
-              "schema": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1000
-              }
-            },
-            {
-              "name": "level",
-              "in": "query",
-              "description": "Lowest level to return",
-              "schema": {
-                "type": "string",
-                "enum": [
-                  "trace",
-                  "debug",
-                  "info",
-                  "warn",
-                  "error",
-                  "fatal"
+                "type": "object",
+                "properties": {
+                  "timing": {
+                    "type": "boolean"
+                  },
+                  "ttlMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "timing"
                 ]
               }
-            },
-            {
-              "name": "component",
-              "in": "query",
-              "description": "Only lines of this component (e.g. transcripts, pivoice, http, lifecycle)",
-              "schema": {
-                "type": "string"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "description": "Lines",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "records": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "seq": {
-                              "type": "integer"
-                            },
-                            "time": {
-                              "type": [
-                                "number",
-                                "null"
-                              ]
-                            },
-                            "level": {
-                              "type": "string"
-                            },
-                            "component": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "event": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "msg": {
-                              "type": "string"
-                            },
-                            "data": {
-                              "type": "object"
-                            },
-                            "truncated": {
-                              "type": "boolean"
-                            }
-                          }
-                        }
-                      },
-                      "last": {
-                        "type": "integer"
-                      },
-                      "oldest": {
-                        "type": [
-                          "integer",
-                          "null"
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "Invalid since, limit or level"
-            }
-          }
-        }
-      },
-      "/api/v1/logging/timing": {
-        "get": {
-          "operationId": "loggingTiming",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Timing records since an epoch-ms time, oldest first (limit 1-1000)",
-          "parameters": [
-            {
-              "name": "since",
-              "in": "query",
-              "schema": {
-                "type": "number"
-              }
-            },
-            {
-              "name": "limit",
-              "in": "query",
-              "schema": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1000
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "description": "Records",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "records": {
-                        "type": "array",
-                        "items": {
-                          "type": "object"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "/api/v1/logging/chain": {
-        "get": {
-          "operationId": "loggingChainGet",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Timing log state of pigateway, pivoice and pitube (an app that is down is reported as {error})",
-          "responses": {
-            "200": {
-              "description": "Timing log state",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object"
-                  }
-                }
-              }
             }
           }
         },
-        "put": {
-          "operationId": "loggingChainSet",
-          "tags": [
-            "Logging"
-          ],
-          "summary": "Switch the timing log on or off in pigateway, pivoice and pitube together",
-          "requestBody": {
-            "required": true,
+        "responses": {
+          "200": {
+            "description": "Timing log state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/logs": {
+      "get": {
+        "operationId": "getLogs",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Recent gateway log lines from memory (oldest first, newest last); read on with since=last",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Return lines with seq greater than this (the 'last' of the previous answer)",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "Lowest level to return",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "trace",
+                "debug",
+                "info",
+                "warn",
+                "error",
+                "fatal"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "description": "Only lines of this component (e.g. transcripts, pivoice, http, lifecycle)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lines",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "timing": {
-                      "type": "boolean"
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "time": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "level": {
+                            "type": "string"
+                          },
+                          "component": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "event": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "msg": {
+                            "type": "string"
+                          },
+                          "data": {
+                            "type": "object"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
                     },
-                    "ttlMinutes": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1440
+                    "last": {
+                      "type": "integer"
+                    },
+                    "oldest": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
-                  },
-                  "required": [
-                    "timing"
-                  ]
+                  }
                 }
               }
             }
           },
-          "responses": {
-            "200": {
-              "description": "Timing log state",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object"
+          "400": {
+            "description": "Invalid since, limit or level"
+          }
+        }
+      }
+    },
+    "/api/v1/logging/timing": {
+      "get": {
+        "operationId": "loggingTiming",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Timing records since an epoch-ms time, oldest first (limit 1-1000)",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
                   }
                 }
               }
             }
           }
         }
+      }
+    },
+    "/api/v1/logging/chain": {
+      "get": {
+        "operationId": "loggingChainGet",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Timing log state of pigateway, pivoice and pitube (an app that is down is reported as {error})",
+        "responses": {
+          "200": {
+            "description": "Timing log state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
       },
+      "put": {
+        "operationId": "loggingChainSet",
+        "tags": [
+          "Logging"
+        ],
+        "summary": "Switch the timing log on or off in pigateway, pivoice and pitube together",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "timing": {
+                    "type": "boolean"
+                  },
+                  "ttlMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "timing"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Timing log state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/transcripts": {
       "get": {
         "operationId": "listTranscripts",
@@ -14465,12 +14337,20 @@
     "/api/v1/timers/handoff": {
       "get": {
         "operationId": "getTimersHandoff",
-        "tags": ["Timers"],
+        "tags": [
+          "Timers"
+        ],
         "summary": "Copy for AI: timer DSL grammar and examples from pitimer, plus the venue, as markdown",
         "responses": {
           "200": {
             "description": "Markdown handoff for an AI tool",
-            "content": { "text/markdown": { "schema": { "type": "string" } } }
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -14738,36 +14618,70 @@
     "/api/v1/effects": {
       "get": {
         "operationId": "getEffects",
-        "tags": ["Matrix"],
+        "tags": [
+          "Matrix"
+        ],
         "summary": "Quick options and effects from pimatrix (proxied)",
         "parameters": [],
         "responses": {
-          "200": { "description": "Effects list from pimatrix", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "502": { "description": "pimatrix unavailable" }
+          "200": {
+            "description": "Effects list from pimatrix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "pimatrix unavailable"
+          }
         }
       }
     },
     "/api/v1/outputs/rtsp": {
       "get": {
         "operationId": "getRtspOutput",
-        "tags": ["Matrix"],
+        "tags": [
+          "Matrix"
+        ],
         "summary": "RTSP output status (proxied from pimatrix)",
         "responses": {
-          "200": { "description": "RTSP output state", "content": { "application/json": { "schema": { "type": "object" } } } },
-          "502": { "description": "pimatrix unavailable" }
+          "200": {
+            "description": "RTSP output state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "pimatrix unavailable"
+          }
         }
       }
     },
     "/api/v1/rules/handoff": {
       "get": {
         "operationId": "getRulesHandoff",
-        "tags": ["Rules"],
+        "tags": [
+          "Rules"
+        ],
         "summary": "Copy for AI: rule format, event types, action catalog and venue, as markdown",
         "description": "Built per request from the code, the action registry and the venue profile (VENUE_PROFILE_PATH). Read-only; no addresses or secrets.",
         "responses": {
           "200": {
             "description": "Markdown handoff for an AI tool",
-            "content": { "text/markdown": { "schema": { "type": "string" } } }
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -15836,6 +15750,150 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/graphics/templates/{id}/duplicate": {
+      "post": {
+        "operationId": "duplicateGraphicsTemplate",
+        "tags": [
+          "PiGraphics"
+        ],
+        "summary": "Copy a graphic template under a new id (empty library)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Copy created"
+          },
+          "404": {
+            "description": "Template not found"
+          }
+        }
+      }
+    },
+    "/api/v1/graphics/templates/{id}/library": {
+      "get": {
+        "operationId": "listGraphicsTemplateLibrary",
+        "tags": [
+          "PiGraphics"
+        ],
+        "summary": "Saved fill-in sets for a template (up to 10)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Library entries"
+          },
+          "404": {
+            "description": "Template not found"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addGraphicsTemplateLibraryEntry",
+        "tags": [
+          "PiGraphics"
+        ],
+        "summary": "Save a fill-in set; a full library answers 409 with its entries, replaceId overwrites one",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "replaceId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Entry saved"
+          },
+          "400": {
+            "description": "Invalid entry"
+          },
+          "409": {
+            "description": "Library full"
+          }
+        }
+      }
+    },
+    "/api/v1/graphics/templates/{id}/library/{entryId}": {
+      "delete": {
+        "operationId": "deleteGraphicsTemplateLibraryEntry",
+        "tags": [
+          "PiGraphics"
+        ],
+        "summary": "Remove a saved fill-in set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entry removed"
+          },
+          "404": {
+            "description": "Entry not found"
           }
         }
       }
