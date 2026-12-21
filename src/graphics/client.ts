@@ -120,6 +120,22 @@ export class PiGraphicsClient {
     return this.request("DELETE", `/api/v1/graphics/templates/${encodeURIComponent(id)}`);
   }
 
+  duplicateTemplate(id: string) {
+    return this.request("POST", `/api/v1/graphics/templates/${encodeURIComponent(id)}/duplicate`);
+  }
+
+  listTemplateLibrary(id: string) {
+    return this.request("GET", `/api/v1/graphics/templates/${encodeURIComponent(id)}/library`);
+  }
+
+  addTemplateLibraryEntry(id: string, body: unknown) {
+    return this.request("POST", `/api/v1/graphics/templates/${encodeURIComponent(id)}/library`, body);
+  }
+
+  deleteTemplateLibraryEntry(id: string, entryId: string) {
+    return this.request("DELETE", `/api/v1/graphics/templates/${encodeURIComponent(id)}/library/${encodeURIComponent(entryId)}`);
+  }
+
   listAssets(query?: { tag?: string; tags?: string }) {
     const params = new URLSearchParams();
     if (query?.tag) params.set("tag", query.tag);
