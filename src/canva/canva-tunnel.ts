@@ -52,6 +52,7 @@ const ROUTE_LEVEL: Record<string, Level | ((body: unknown) => Level)> = {
   "GET /api/v1/canva/action-lists/:id": "read",
   "POST /api/v1/canva/push": "write",
   "POST /api/v1/graphics/canva/push": "write",
+  "POST /api/v1/graphics/templates/import-canva": "write",
   "POST /api/v1/canva/action-lists": actionListLevel,
   "POST /api/v1/canva/setup": "operate",
   "POST /api/v1/canva/control": "operate"
@@ -243,5 +244,24 @@ export function buildCanvaTunnelApp(
       return reply.code(502).send({ error: { code: "GRAPHICS_UNAVAILABLE", message: error instanceof Error ? error.message : String(error) } });
     }
   });
+  // Canva template export (PiGraphics). The background travels as a data URL, so this route takes a larger body than the default.
+  app.post("/api/v1/graphics/templates/import-canva", { bodyLimit: CANVA_TEMPLATE_BODY_LIMIT }, async (request, reply) => {
+    if (!routeOptions.graphicsTemplateImport) {
+      return reply.code(404).send({ error: { code: "NOT_CONFIGURED", message: "PiGraphics is not configured on this gateway" } });
+    }
+    try {
+      const result = await routeOptions.graphicsTemplateImport(request.body ?? {});
+      return reply.code(201).send(result);
+    } catch (error) {
+      const err = error as { statusCode?: number; payload?: unknown; message?: string };
+      if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500 && err.payload) {
+        return reply.code(err.statusCode).send(err.payload);
+      }
+      return reply.code(502).send({ error: { code: "GRAPHICS_UNAVAILABLE", message: err.message ?? String(error) } });
+    }
+  });
   return app;
 }
+
+/** Room for a Canva export: a background image up to 8 MB, base64 encoded, plus the field list. */
+export const CANVA_TEMPLATE_BODY_LIMIT = 12 * 1024 * 1024;

@@ -144,6 +144,11 @@ export class PiGraphicsClient {
     return this.request("POST", "/api/v1/graphics/canva/push", body);
   }
 
+  /** Canva template export: creates a fill-in template in PiGraphics. Validation errors come back as 400 with details. */
+  importCanvaTemplate(body: unknown) {
+    return this.request("POST", "/api/v1/graphics/templates/import-canva", body, 20000);
+  }
+
   canvaOffAir(body: unknown) {
     return this.request("POST", "/api/v1/graphics/canva/off-air", body);
   }
