@@ -347,6 +347,7 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "GET", path: "/api/v1/notify/outbox", module: "pinotify" },
 
   // pitimer
+  { method: "GET", path: "/api/v1/timers/handoff", module: "pitimer" },
   { method: "GET", path: "/api/v1/timers/status", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/mute", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/unmute", module: "pitimer" },
@@ -386,6 +387,7 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   // Delete and the inline dry run stay API-only. The static /log and /validate routes come before /:id so they are not
   // read as rule ids. Create and replace are lanOnly (role "lan") and the route checks rules:write, plus rules:admin
   // for a live or armed rule. Enable and disable check their own rights (operate, or write for a permanent enable).
+  { method: "GET", path: "/api/v1/rules/handoff", module: "rules" },
   { method: "GET", path: "/api/v1/rules", module: "rules" },
   { method: "GET", path: "/api/v1/rules/log", module: "rules" },
   { method: "POST", path: "/api/v1/rules", module: "rules", lanOnly: true },

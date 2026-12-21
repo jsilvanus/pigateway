@@ -79,6 +79,8 @@ import { RuleStore } from "./rules/store.js";
 import { AuditLog } from "./rules/audit.js";
 import { RulesService } from "./rules/service.js";
 import { createRulesCaller, registerRulesRoutes } from "./rules/rules-routes.js";
+import { registerHandoffRoutes } from "./handoff/handoff-routes.js";
+import type { BufferedEvent } from "./rules/event-buffer.js";
 import { createHttpExecutor, type RuleExecutors } from "./rules/executors.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
@@ -906,6 +908,13 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerAgentRoutes(app, { client: piagentClient });
   registerNotifyRoutes(app, { client: pinotifyClient });
   registerTimerRoutes(app, { client: pitimerClient });
+  // "Copy for AI" handoffs (rules and timers). Built per request from the code, the action registry and the venue profile.
+  registerHandoffRoutes(app, {
+    venueProfilePath: config.venueProfilePath,
+    actions: () => actionRegistry.listActions(),
+    recentEvents: () => (app as unknown as { rulesEngine?: { recentEvents(): BufferedEvent[] } }).rulesEngine?.recentEvents() ?? [],
+    timerDsl: pitimerClient.configured() ? () => pitimerClient.request<string>("GET", "/api/v1/handoff") : undefined,
+  });
   registerPerceptionRoutes(app, { client: piperceptionClient, eventBroker, trackingReceiver });
 
   app.post("/api/v1/transcripts", async (request, reply) => {
