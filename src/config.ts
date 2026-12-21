@@ -79,6 +79,8 @@ export interface AppConfig {
    * ATEM and the camera preview through the internet relay. Set to 0 or false to close all three from outside the LAN.
    */
   uiRemoteAdmin: boolean;
+  /** Temporary exception (PIGATEWAY_UI_REMOTE_PIN_PREVIEW=1): PIN sessions may see the camera previews through the relay. Off by default. */
+  uiRemotePinPreview: boolean;
   /**
    * Soft gate (PIGATEWAY_UI_REMOTE_GATE_FILE): a JSON file read on every relay request, so no restart is needed.
    * `{ "setup": false, "atem": false, "preview": false }` closes one capability. A missing file leaves all open.
@@ -384,6 +386,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     uiModules: list(env.PIGATEWAY_UI_MODULES),
     uiCorsOrigins: list(env.PIGATEWAY_UI_CORS_ORIGINS),
     uiRemoteAdmin: !/^(0|false|off|no)$/i.test((env.PIGATEWAY_UI_REMOTE_ADMIN ?? "").trim()),
+    uiRemotePinPreview: /^(1|true|on|yes)$/i.test((env.PIGATEWAY_UI_REMOTE_PIN_PREVIEW ?? "").trim()),
     uiRemoteGateFile: env.PIGATEWAY_UI_REMOTE_GATE_FILE?.trim() || undefined,
     uiPreviewHlsUrl: env.PIGATEWAY_UI_PREVIEW_HLS_URL?.trim() || "http://127.0.0.1:8888",
     pitallyApiUrl,
