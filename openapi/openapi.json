@@ -14735,6 +14735,29 @@
         }
       }
     },
+    "/api/v1/effects": {
+      "get": {
+        "operationId": "getEffects",
+        "tags": ["Matrix"],
+        "summary": "Quick options and effects from pimatrix (proxied)",
+        "parameters": [],
+        "responses": {
+          "200": { "description": "Effects list from pimatrix", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "502": { "description": "pimatrix unavailable" }
+        }
+      }
+    },
+    "/api/v1/outputs/rtsp": {
+      "get": {
+        "operationId": "getRtspOutput",
+        "tags": ["Matrix"],
+        "summary": "RTSP output status (proxied from pimatrix)",
+        "responses": {
+          "200": { "description": "RTSP output state", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "502": { "description": "pimatrix unavailable" }
+        }
+      }
+    },
     "/api/v1/rules/handoff": {
       "get": {
         "operationId": "getRulesHandoff",

@@ -80,6 +80,7 @@ import { AuditLog } from "./rules/audit.js";
 import { RulesService } from "./rules/service.js";
 import { createRulesCaller, registerRulesRoutes } from "./rules/rules-routes.js";
 import { registerHandoffRoutes } from "./handoff/handoff-routes.js";
+import type { BufferedEvent } from "./rules/event-buffer.js";
 import { createHttpExecutor, type RuleExecutors } from "./rules/executors.js";
 import { registerNotifyRoutes } from "./notify/notify-routes.js";
 import { PiTimerClient } from "./timer/client.js";
@@ -911,6 +912,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerHandoffRoutes(app, {
     venueProfilePath: config.venueProfilePath,
     actions: () => actionRegistry.listActions(),
+    recentEvents: () => (app as unknown as { rulesEngine?: { recentEvents(): BufferedEvent[] } }).rulesEngine?.recentEvents() ?? [],
     timerDsl: pitimerClient.configured() ? () => pitimerClient.request<string>("GET", "/api/v1/handoff") : undefined,
   });
   registerPerceptionRoutes(app, { client: piperceptionClient, eventBroker, trackingReceiver });

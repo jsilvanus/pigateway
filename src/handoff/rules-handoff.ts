@@ -17,6 +17,7 @@ import {
 } from "../rules/types.js";
 import { RULE_HANDOFF_EXAMPLES } from "./examples.js";
 import { venueMarkdown, type VenueView } from "./venue.js";
+import type { EventFieldSample } from "./event-fields.js";
 
 /** The subset of ActionRegistry the handoff needs. */
 export interface HandoffActionDefinition {
@@ -30,9 +31,20 @@ export interface HandoffActionDefinition {
 export interface RulesHandoffInput {
   venue: VenueView | null;
   actions: HandoffActionDefinition[];
+  /** Field names per event type, from the live buffer (sampleEventFields). */
+  eventFields: EventFieldSample[];
 }
 
 const code = (s: string) => `\`${s}\``;
+
+function eventFieldLines(samples: EventFieldSample[]): string {
+  return samples
+    .map((s) => {
+      if (!s.observed) return `- ${code(s.type)}: not seen since the gateway started; fields unknown`;
+      return `- ${code(s.type)}: ${s.fields.map(code).join(", ") || "(no fields)"}`;
+    })
+    .join("\n");
+}
 
 function actionLines(actions: HandoffActionDefinition[]): string {
   if (actions.length === 0) return "No actions are registered on this gateway.";
@@ -81,9 +93,11 @@ export function buildRulesHandoffMarkdown(input: RulesHandoffInput): string {
     `- Field paths: ${code("<type>.<path>")} (the triggering event, or the latest cached one), ${code("last.<type>.<path>")} (always the latest cached one), ${code("world.<path>")} (the derived world snapshot).`,
     "- A leaf is unknown when its source is missing or older than staleAfter. A rule fires only when the whole condition is true.",
     "",
-    "## Event types",
+    "## Event types and their fields",
     "",
-    KNOWN_EVENT_TYPES.map(code).join(", "),
+    "Use the field names below in conditions. They are read from the newest event of each type the gateway holds, so they match the running code. A type marked as not seen has no known fields: do not invent them.",
+    "",
+    eventFieldLines(input.eventFields),
     "",
     "## Actions (then and else)",
     "",

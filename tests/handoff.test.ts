@@ -7,6 +7,8 @@ import { validateRule } from "../src/rules/schema.js";
 import { RULE_HANDOFF_EXAMPLES } from "../src/handoff/examples.js";
 import { buildRulesHandoffMarkdown } from "../src/handoff/rules-handoff.js";
 import { loadVenue, sanitizeVenue, fromSiteProfile, venueMarkdown } from "../src/handoff/venue.js";
+import { leafPaths, sampleEventFields } from "../src/handoff/event-fields.js";
+import { KNOWN_EVENT_TYPES } from "../src/rules/types.js";
 
 const action = {
   id: "atem.cut",
@@ -25,7 +27,7 @@ test("every handoff example validates with the gateway rule validator", () => {
 });
 
 test("the rules handoff lists the live event types and the action catalog", () => {
-  const md = buildRulesHandoffMarkdown({ venue: null, actions: [action] });
+  const md = buildRulesHandoffMarkdown({ venue: null, actions: [action], eventFields: sampleEventFields([], KNOWN_EVENT_TYPES) });
   assert.match(md, /`youtube`/);
   assert.match(md, /`atem.cut`/);
   assert.match(md, /Hard limits/);
@@ -66,4 +68,30 @@ test("the site profile maps devices to the venue view", () => {
   const file = join(dir, "venue.yaml");
   writeFileSync(file, "name: Test\ncameras:\n  - id: \"1\"\n    label: Altar\n    presets: [altar]\n");
   assert.equal(loadVenue(file)?.cameras[0]?.label, "Altar");
+});
+
+test("event fields come from the newest event of each type, as leaf paths", () => {
+  const events = [
+    { type: "youtube", data: { state: "live", old: true }, at: 1 },
+    { type: "youtube", data: { state: "offline", viewers: 0 }, at: 2 },
+    { type: "pivoice", data: { stale: false, bands: [{ db: -7 }] }, at: 3 },
+  ];
+  const samples = sampleEventFields(events, KNOWN_EVENT_TYPES);
+  const yt = samples.find((s) => s.type === "youtube");
+  assert.equal(yt?.observed, true);
+  assert.deepEqual(yt?.fields.sort(), ["youtube.state (string)", "youtube.viewers (number)"]);
+  const pv = samples.find((s) => s.type === "pivoice");
+  assert.deepEqual(pv?.fields.sort(), ["pivoice.bands[].db (number)", "pivoice.stale (boolean)"]);
+  assert.equal(samples.find((s) => s.type === "atem")?.observed, false);
+  assert.deepEqual(leafPaths({ a: { b: null } }), ["a.b (null)"]);
+});
+
+test("the rules handoff says which types are not seen", () => {
+  const md = buildRulesHandoffMarkdown({
+    venue: null,
+    actions: [],
+    eventFields: [{ type: "atem", observed: false, fields: [] }, { type: "youtube", observed: true, fields: ["youtube.state (string)"] }],
+  });
+  assert.match(md, /`atem`: not seen since the gateway started/);
+  assert.match(md, /`youtube`: `youtube.state \(string\)`/);
 });
