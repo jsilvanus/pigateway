@@ -23,6 +23,8 @@ export interface CanvaRoutesOptions {
   setPictureMute?: ((target: "proj1" | "proj2", muted: boolean) => Promise<{ success: boolean; message?: string | undefined }>) | undefined;
   /** Sends a Canva graphic to PiGraphics (ATEM). Served on the tunnel listener only; the main app has its own route. */
   graphicsPush?: ((body: unknown) => Promise<unknown>) | undefined;
+  /** Creates a fill-in template in PiGraphics from a Canva export (background image plus field boxes). */
+  graphicsTemplateImport?: ((body: unknown) => Promise<unknown>) | undefined;
 }
 
 const PROJECTORS = ["proj1", "proj2"] as const;
