@@ -719,6 +719,9 @@ export const UI_EVENT_TYPES = ["camera", "matrix", "encoder", "atem", "youtube",
 /** Opens the gateway event stream for the UI; the listener passes the query it wants (types are always forced). */
 export type UiEventOpen = (query: string, signal: AbortSignal) => Promise<{ status: number; body: ReadableStream<Uint8Array> | null }>;
 
+/** Stored files the UI listeners may cache with a content-hash ETag: the rundown designer state, the pipgm items and the graphics library. */
+const UI_STORED_PATH = /^\/api\/v1\/(designer\/state|pipgm\/items|graphics\/templates)(\/|$)/;
+
 /** What the internet relay may do beyond operate routes: setup routes, ATEM/video-mixer routes, and the camera preview. */
 export type RemoteCapability = "setup" | "atem" | "preview";
 
@@ -776,6 +779,23 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
     if (allowed) {
       reply.header("Access-Control-Allow-Origin", allowed);
       reply.header("Access-Control-Allow-Credentials", "true");
+    }
+    return payload;
+  });
+  // Caching: the UI listeners send no-store, except stored files (images, the rundown designer state and the library).
+  // Those get an ETag from their content hash and are revalidated (no-cache), so an unchanged file answers 304.
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+    const path = request.url.split("?")[0] ?? "";
+    const stored = request.method === "GET" && reply.statusCode === 200
+      && (String(reply.getHeader("content-type") ?? "").startsWith("image/") || UI_STORED_PATH.test(path));
+    if (!stored || !(typeof payload === "string" || Buffer.isBuffer(payload))) return payload;
+    const etag = `"${createHash("sha256").update(payload).digest("hex").slice(0, 32)}"`;
+    reply.header("etag", etag);
+    reply.header("cache-control", "no-cache");
+    if (request.headers["if-none-match"] === etag) {
+      reply.code(304);
+      return "";
     }
     return payload;
   });
