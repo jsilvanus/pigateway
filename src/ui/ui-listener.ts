@@ -843,8 +843,10 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
   app.get("/ui/api/session", async (request, reply) => {
     const session = await options.auth.authenticate(request, options.role);
     if (!session) return reply.code(401).send({ error: { code: "LOGIN_REQUIRED", message: "Log in with the PIN" } });
+    // listener says which listener answered: "relay" means the page is outside the LAN, even for a Tunnus admin (role lan).
     return {
       role: session.role,
+      listener: options.role,
       user: (session as { user?: unknown })?.user,
       rights: (session as { rights?: string[] })?.rights
     };
