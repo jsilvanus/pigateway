@@ -175,6 +175,18 @@ export class PiSoundClient {
     return this.requestWithStatus("PUT", "/api/v1/agc/gate", { mode });
   }
 
+  getFeedbackGuard() {
+    return this.requestWithStatus("GET", "/api/v1/feedback-guard");
+  }
+
+  setFeedbackGuard(body: { mode: string; restatement?: string }) {
+    return this.requestWithStatus("PUT", "/api/v1/feedback-guard", body);
+  }
+
+  clearFeedbackGuardBanner() {
+    return this.requestWithStatus("POST", "/api/v1/feedback-guard/clear-banner", {});
+  }
+
   confirmDspChange(changeId: string, body: { step: number; restatementHash?: string }) {
     return this.requestWithStatus("POST", `/api/v1/dsp/changes/${encodeURIComponent(changeId)}/confirm`, body);
   }

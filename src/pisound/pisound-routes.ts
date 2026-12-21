@@ -145,6 +145,25 @@ export function registerSoundRoutes(
     return forward(reply, () => client.setAgcGate(mode));
   });
 
+  // 15b. PA feedback guard, soft layer. Read on any listener; changes LAN only. Mute arming needs the restatement.
+  app.get("/api/v1/feedback-guard", async (_request, reply) => forward(reply, () => client.getFeedbackGuard()));
+
+  app.put<{ Body: { mode?: unknown; restatement?: unknown } }>("/api/v1/feedback-guard", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    const mode = request.body?.mode;
+    if (typeof mode !== "string") return invalid(reply, "Missing string field 'mode' (off, alert or mute)");
+    const restatement = request.body?.restatement;
+    if (restatement !== undefined && typeof restatement !== "string") return invalid(reply, "Field 'restatement' must be a string");
+    return forward(reply, () => client.setFeedbackGuard(restatement === undefined ? { mode } : { mode, restatement }));
+  });
+
+  app.post("/api/v1/feedback-guard/clear-banner", async (request, reply) => {
+    const caller = lanOnly(request, reply);
+    if (!caller) return reply;
+    return forward(reply, () => client.clearFeedbackGuardBanner());
+  });
+
   // 16. Confirm a pending DSP change (step 1, then step 2 for pa zones). Setup-class: it sends to the DSP.
   app.post<{ Params: { changeId: string }; Body: { step?: unknown; restatementHash?: unknown } }>(
     "/api/v1/dsp/changes/:changeId/confirm",

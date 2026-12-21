@@ -10524,6 +10524,40 @@
         }
       }
     },
+    "/api/v1/feedback-guard": {
+      "get": {
+        "operationId": "getFeedbackGuard",
+        "tags": ["PiSound"],
+        "summary": "PA feedback guard state (hard, soft, effective, banner, event log). Off by default.",
+        "responses": { "200": { "description": "Guard state" } }
+      },
+      "put": {
+        "operationId": "setFeedbackGuard",
+        "tags": ["PiSound"],
+        "summary": "Set the soft feedback guard: off, alert or mute. LAN only. Mute needs the exact restatement (409 hard_gate_off or restatement_required otherwise).",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["mode"], "properties": {
+            "mode": { "type": "string", "enum": ["off", "alert", "mute"] },
+            "restatement": { "type": "string" }
+          } } } }
+        },
+        "responses": {
+          "200": { "description": "Guard state after the change" },
+          "400": { "description": "Invalid body" },
+          "403": { "description": "lan_only" },
+          "409": { "description": "hard_gate_off or restatement_required" }
+        }
+      }
+    },
+    "/api/v1/feedback-guard/clear-banner": {
+      "post": {
+        "operationId": "clearFeedbackGuardBanner",
+        "tags": ["PiSound"],
+        "summary": "Clear the muted-by-guard banner. Does not touch the DSP. LAN only.",
+        "responses": { "200": { "description": "Guard state" }, "403": { "description": "lan_only" } }
+      }
+    },
     "/api/v1/agc/gate": {
       "get": {
         "operationId": "getAgcGate",
