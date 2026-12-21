@@ -118,6 +118,8 @@ export interface AppConfig {
   pinotifyApiUrl?: string | undefined;
   pinotifyApiKey?: string | undefined;
   pitimerApiUrl?: string | undefined;
+  /** Site profile (VENUE_PROFILE_PATH) for the "Copy for AI" handoffs. Unset = no venue section. */
+  venueProfilePath?: string | undefined;
   pitimerApiKey?: string | undefined;
   ecosystemPollIntervalMs: number;
   /** PIGATEWAY_ECOSYSTEM_PROBES=off stops all health probing of other services. Default on. */
@@ -439,6 +441,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pinotifyApiUrl,
     pinotifyApiKey: env.PIGATEWAY_PINOTIFY_API_KEY?.trim() || undefined,
     pitimerApiUrl,
+    venueProfilePath: env.VENUE_PROFILE_PATH?.trim() || undefined,
     pitimerApiKey: env.PIGATEWAY_PITIMER_API_KEY?.trim() || undefined,
     ecosystemPollIntervalMs,
     ecosystemProbes,

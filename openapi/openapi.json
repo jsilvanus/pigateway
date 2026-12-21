@@ -14462,6 +14462,19 @@
         }
       }
     },
+    "/api/v1/timers/handoff": {
+      "get": {
+        "operationId": "getTimersHandoff",
+        "tags": ["Timers"],
+        "summary": "Copy for AI: timer DSL grammar and examples from pitimer, plus the venue, as markdown",
+        "responses": {
+          "200": {
+            "description": "Markdown handoff for an AI tool",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
     "/api/v1/timers/status": {
       "get": {
         "operationId": "getTimerStatus",
@@ -14718,6 +14731,20 @@
         "responses": {
           "200": {
             "description": "List of runs"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/handoff": {
+      "get": {
+        "operationId": "getRulesHandoff",
+        "tags": ["Rules"],
+        "summary": "Copy for AI: rule format, event types, action catalog and venue, as markdown",
+        "description": "Built per request from the code, the action registry and the venue profile (VENUE_PROFILE_PATH). Read-only; no addresses or secrets.",
+        "responses": {
+          "200": {
+            "description": "Markdown handoff for an AI tool",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
           }
         }
       }
