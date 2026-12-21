@@ -12017,6 +12017,157 @@
         }
       }
     },
+    "/api/v1/spatial/topdown.svg": {
+      "get": {
+        "operationId": "getSpatialTopdownSvg",
+        "tags": [
+          "Spatial"
+        ],
+        "summary": "Top-down venue plan (SVG) with live camera cones, people and detection areas, from pispace",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "layout",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scale",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "live",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG plan",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spatial/detection-areas": {
+      "get": {
+        "operationId": "listSpatialDetectionAreas",
+        "tags": [
+          "Spatial"
+        ],
+        "summary": "List detection areas drawn on the venue plan",
+        "responses": {
+          "200": {
+            "description": "Areas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "{ areas: DetectionArea[] }"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceSpatialDetectionAreas",
+        "tags": [
+          "Spatial"
+        ],
+        "summary": "Replace detection areas (LAN listener only; pispace edit key held by pigateway)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "{ areas: [{ id, name, polygon: [{x,y}], purpose?, color? }] }"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "{ ok, count, persisted }"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spatial/privacy/focus": {
+      "get": {
+        "operationId": "getSpatialPrivacyFocus",
+        "tags": [
+          "Spatial"
+        ],
+        "summary": "Camera-to-congregation focus distance for a privacy blur (pispace)",
+        "parameters": [
+          {
+            "name": "cameraId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zoneId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Focus target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "{ focusDistanceM, nearM, farM, basis }"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/spatial/project": {
       "post": {
         "operationId": "projectSpatialPoint",

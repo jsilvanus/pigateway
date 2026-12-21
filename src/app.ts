@@ -290,6 +290,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   const pispaceClient = new PiSpaceClient({
     baseUrl: config.pispaceApiUrl,
     token: config.pispaceApiKey,
+    editToken: config.pispaceEditKey,
     logger: app.log
   });
   const radioRelay = new RadioRelayClient({

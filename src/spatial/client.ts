@@ -3,6 +3,8 @@ import type { FastifyBaseLogger } from "fastify";
 export interface PiSpaceClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** Bearer key for PUT /api/v1/venue/detection-areas (pispace PISPACE_EDIT_KEY). */
+  editToken?: string | undefined;
   fetchFn?: typeof fetch;
   logger?: FastifyBaseLogger | undefined;
 }
@@ -10,12 +12,14 @@ export interface PiSpaceClientOptions {
 export class PiSpaceClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #editToken?: string | undefined;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
 
   constructor(options: PiSpaceClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#editToken = options.editToken;
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
   }
@@ -25,17 +29,20 @@ export class PiSpaceClient {
   }
 
   async request<T = unknown>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body?: unknown,
-    timeoutMs = 10000
+    timeoutMs = 10000,
+    authToken?: string | undefined
   ): Promise<T> {
     if (!this.#baseUrl) {
       throw Object.assign(new Error("PiSpace is not configured"), { statusCode: 503, code: "PISPACE_NOT_CONFIGURED" });
     }
     const headers: Record<string, string> = {
       accept: "application/json",
-      ...(this.#token ? { authorization: `Bearer ${this.#token}`, "x-api-key": this.#token } : {})
+      ...(authToken
+        ? { authorization: `Bearer ${authToken}` }
+        : this.#token ? { authorization: `Bearer ${this.#token}`, "x-api-key": this.#token } : {})
     };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
@@ -69,6 +76,27 @@ export class PiSpaceClient {
     }
 
     return payload as T;
+  }
+
+  /** Top-down plan (SVG text). `query` is a ready query string, e.g. "?scale=30&live=1". */
+  async getTopdownSvg(query: string): Promise<string> {
+    return this.request<string>("GET", `/api/v1/venue/topdown.svg${query}`);
+  }
+
+  async getDetectionAreas(): Promise<unknown> {
+    return this.request("GET", "/api/v1/venue/detection-areas");
+  }
+
+  /** Replaces the detection areas with the pispace edit key, held on this side only. */
+  async putDetectionAreas(body: unknown): Promise<unknown> {
+    if (!this.#editToken) {
+      throw Object.assign(new Error("PIGATEWAY_PISPACE_EDIT_KEY is not set"), { statusCode: 403, code: "PISPACE_EDIT_OFF" });
+    }
+    return this.request("PUT", "/api/v1/venue/detection-areas", body, 10000, this.#editToken);
+  }
+
+  async getPrivacyFocus(query: string): Promise<unknown> {
+    return this.request("GET", `/api/v1/privacy/focus${query}`);
   }
 
   async getVenue(): Promise<unknown> {
