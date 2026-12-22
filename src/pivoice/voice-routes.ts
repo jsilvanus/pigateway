@@ -15,6 +15,25 @@ export function registerVoiceRoutes(
     }
   });
 
+  // PA feedback detector (pivoice). Off at every start; reports only and never touches the DSP.
+  app.get("/api/v1/voice/feedback-guard", async (_request, reply) => {
+    try {
+      return await client.request("GET", "/api/v1/feedback-guard");
+    } catch (err: unknown) {
+      const error = err as { statusCode?: number; code?: string; message?: string };
+      return reply.code(error.statusCode ?? 502).send({ error: { code: error.code ?? "pivoice_unavailable", message: error.message } });
+    }
+  });
+
+  app.put("/api/v1/voice/feedback-guard", async (request, reply) => {
+    try {
+      return await client.request("PUT", "/api/v1/feedback-guard", request.body);
+    } catch (err: unknown) {
+      const error = err as { statusCode?: number; code?: string; message?: string };
+      return reply.code(error.statusCode ?? 502).send({ error: { code: error.code ?? "pivoice_unavailable", message: error.message } });
+    }
+  });
+
   app.get("/api/v1/voice/config", async (_request, reply) => {
     try {
       return await client.getConfig();
