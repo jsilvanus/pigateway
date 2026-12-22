@@ -106,12 +106,19 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     disableRequestLogging: true
   });
 
+  const REQUEST_LOG_MODE = process.env.PIGATEWAY_REQUEST_LOG === "all" ? "all" : "quiet";
+  const REQUEST_LOG_SLOW_MS = Math.max(0, Number(process.env.PIGATEWAY_REQUEST_LOG_SLOW_MS) || 1000);
+
   // One audit line per request: method, route pattern, status, duration, source host. No query, headers or body.
   app.addHook("onResponse", async (request, reply) => {
     const route = request.routeOptions?.url ?? "(unmatched)";
     if (route === "/health") return;
     const status = reply.statusCode;
-    const level = status >= 500 ? "error" : status >= 400 ? "warn" : request.method === "GET" ? "debug" : "info";
+    // Quiet by default: errors, slow requests and state-changing calls are info or above; routine successful GETs are debug.
+    // PIGATEWAY_REQUEST_LOG=all logs every successful request at info.
+    const slow = reply.elapsedTime >= REQUEST_LOG_SLOW_MS;
+    const quietGet = request.method === "GET" && status < 400 && !slow && REQUEST_LOG_MODE !== "all";
+    const level = status >= 500 ? "error" : status >= 400 ? "warn" : quietGet ? "debug" : "info";
     request.log[level](
       { event: "http_request", component: "http", method: request.method, route, status, durationMs: Math.round(reply.elapsedTime), source: request.ip },
       "request"
