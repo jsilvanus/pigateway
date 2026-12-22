@@ -122,6 +122,9 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/cameras/:cameraId/privacy-blur", module: "picam" },
   { method: "POST", path: "/api/v1/cameras/:cameraId/smartframe", module: "picam" },
   { method: "POST", path: "/api/v1/cameras/:cameraId/presets/:presetId/recall", module: "picam" },
+  // camera health (read) and the manual PoE power-cycle; the cycle is setup-only like the pipoe cycle route
+  { method: "GET", path: "/api/v1/cameras/:cameraId/health", module: "picam" },
+  { method: "POST", path: "/api/v1/cameras/:cameraId/power-cycle", module: "picam", setup: true },
   { method: "POST", path: "/api/v1/cameras/:cameraId/presets/:presetId/save", module: "picam", setup: true },
   { method: "POST", path: "/api/v1/cameras/:cameraId/presets/:presetId/thumbnail", module: "picam", setup: true },
   { method: "GET", path: "/api/v1/video-mixer", module: "piswitch", lanOnly: true },
