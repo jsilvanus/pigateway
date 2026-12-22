@@ -149,6 +149,13 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "GET", path: "/api/v1/sound/status", module: "pisound" },
   { method: "GET", path: "/api/v1/sound", module: "pisound" },
   // pisound DSP write gate and AGC gate: reads for the UI, the switches and the confirm route are setup-class (like reset)
+  // PA feedback guard (pisound): read for the UI; the switch and the banner clear are setup-class (LAN for changes)
+  { method: "GET", path: "/api/v1/feedback-guard", module: "pisound" },
+  { method: "PUT", path: "/api/v1/feedback-guard", module: "pisound", setup: true },
+  { method: "POST", path: "/api/v1/feedback-guard/clear-banner", module: "pisound", setup: true },
+  // PA feedback detector (pivoice). Reports only, cannot mute, so not setup-class.
+  { method: "GET", path: "/api/v1/voice/feedback-guard", module: "pivoice" },
+  { method: "PUT", path: "/api/v1/voice/feedback-guard", module: "pivoice" },
   { method: "GET", path: "/api/v1/dsp/gate", module: "pisound" },
   { method: "PUT", path: "/api/v1/dsp/gate", module: "pisound", setup: true },
   { method: "GET", path: "/api/v1/agc/gate", module: "pisound" },

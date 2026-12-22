@@ -13735,6 +13735,24 @@
         }
       }
     },
+    "/api/v1/voice/feedback-guard": {
+      "get": {
+        "operationId": "getVoiceFeedbackGuard",
+        "tags": ["PiVoice"],
+        "summary": "PA feedback detector state on pivoice (off at every start, runtime only).",
+        "responses": { "200": { "description": "Detector state" }, "502": { "description": "pivoice unavailable" } }
+      },
+      "put": {
+        "operationId": "setVoiceFeedbackGuard",
+        "tags": ["PiVoice"],
+        "summary": "Turn the pivoice feedback detector on or off and tune it. Reports only; cannot touch the DSP.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "properties": {
+          "enabled": { "type": "boolean" }, "prominenceDb": { "type": "number" }, "growthDb": { "type": "number" },
+          "windows": { "type": "integer" }, "minLevelDbfs": { "type": "number" }, "holdOffSeconds": { "type": "number" }
+        } } } } },
+        "responses": { "200": { "description": "Detector state after the change" }, "502": { "description": "pivoice unavailable" } }
+      }
+    },
     "/api/v1/voice/status": {
       "get": {
         "operationId": "getVoiceStatus",
