@@ -366,10 +366,9 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/timers/unmute", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/parse", module: "pitimer" },
   { method: "GET", path: "/api/v1/timers", module: "pitimer" },
-  // Stopgap (piecosystem 6d): timer create, edit and delete are setup-class until the command list and level checks are live.
-  { method: "POST", path: "/api/v1/timers", module: "pitimer", setup: true },
+  { method: "POST", path: "/api/v1/timers", module: "pitimer" },
   { method: "GET", path: "/api/v1/timers/:id", module: "pitimer" },
-  { method: "PUT", path: "/api/v1/timers/:id", module: "pitimer", setup: true },
+  { method: "PUT", path: "/api/v1/timers/:id", module: "pitimer" },
   { method: "DELETE", path: "/api/v1/timers/:id", module: "pitimer", setup: true },
   { method: "POST", path: "/api/v1/timers/:id/mute", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/:id/unmute", module: "pitimer" },
@@ -743,6 +742,14 @@ const UI_STORED_PATH = /^\/api\/v1\/(designer\/state|pipgm\/items|graphics\/temp
 /** What the internet relay may do beyond operate routes: setup routes, ATEM/video-mixer routes, and the camera preview. */
 export type RemoteCapability = "setup" | "atem" | "preview";
 
+/**
+ * Stopgap (piecosystem 6d), on only while PIGATEWAY_ACCESS_ENFORCE is `on`: timer create and edit are setup-class on the
+ * relay until the command list and level checks are live. With enforcement off, nothing changes.
+ */
+export function isTimerEditStopgap(method: string, path: string): boolean {
+  return (method === "POST" && path === "/api/v1/timers") || ((method === "PUT" || method === "DELETE") && /^\/api\/v1\/timers\/[^/]+$/.test(path));
+}
+
 export interface UiListenerOptions {
   /** Opens the live event stream (SSE) from the gateway. Without it the stream answers 404. */
   openEvents?: UiEventOpen | undefined;
@@ -752,6 +759,8 @@ export interface UiListenerOptions {
   corsOrigins?: string[] | undefined;
   /** Modules this listener serves; undefined = all. A route of a module not in the set answers 404. */
   modules?: ReadonlySet<string> | undefined;
+  /** Timer create and edit need setup-class on this listener (see isTimerEditStopgap). Set only while enforcement is on. */
+  timerStopgap?: boolean | undefined;
   /**
    * Relay only: whether this session may use a remote capability (env gate, soft gate and Tunnus rights, see
    * ui-setup.ts). Without it the relay refuses setup, ATEM and the preview.
@@ -957,12 +966,13 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       if (session.role === "viewer" && !rule.viewerOk && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
         return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Viewer role does not have permission to execute mutating commands" } });
       }
-      if ((rule.setup || rule.lanOnly) && session.role !== "lan") {
+      const setupClass = rule.setup || (options.timerStopgap === true && isTimerEditStopgap(request.method, request.url.split("?")[0] ?? ""));
+      if ((setupClass || rule.lanOnly) && session.role !== "lan") {
         return reply.code(403).send({ error: { code: "SETUP_NOT_ON_THIS_LISTENER", message: "Setup is not available through the internet relay" } });
       }
       // Through the relay, setup and ATEM routes also need the remote gates (env, soft config, Tunnus rights).
-      if (options.role === "relay" && (rule.setup || rule.lanOnly)) {
-        const capability: RemoteCapability = rule.setup ? "setup" : "atem";
+      if (options.role === "relay" && (setupClass || rule.lanOnly)) {
+        const capability: RemoteCapability = setupClass ? "setup" : "atem";
         if (options.remoteGate?.(capability, session) !== true) {
           return reply.code(403).send({ error: { code: "REMOTE_GATE_CLOSED", message: `Remote ${capability} is closed for this login` } });
         }

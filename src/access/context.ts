@@ -9,6 +9,8 @@ import type { AccessLevel } from "./levels.js";
 export interface CallerContext {
   level: AccessLevel;
   via: "tunnus" | "key";
+  /** The random actor ID of the Tunnus person (see actor-map.ts). Undefined for a key caller. */
+  actor?: string | undefined;
 }
 
 const store = new AsyncLocalStorage<CallerContext | null>();
@@ -19,4 +21,8 @@ export function setCallerContext(ctx: CallerContext | null): void {
 
 export function currentCallerLevel(): AccessLevel | undefined {
   return store.getStore()?.level;
+}
+
+export function currentCallerActor(): string | undefined {
+  return store.getStore()?.actor;
 }
