@@ -1,9 +1,11 @@
 import type { FastifyBaseLogger } from "fastify";
+import { outboundAuth, type LevelKeys } from "../access/outbound.js";
 import type { PiVoiceTelemetry } from "./telemetry.js";
 
 export interface PiVoiceActivityOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  levelKeys?: LevelKeys | undefined;
   idleCloseSeconds: number;
   startWhen?: "speech" | "speech_or_music";
   fetchFn?: typeof fetch;
@@ -129,7 +131,7 @@ export class PiVoiceActivityCoordinator {
   }
 
   #headers(extra: Record<string, string> = {}): Record<string, string> {
-    return { ...extra, ...(this.#options.token ? { authorization: `Bearer ${this.#options.token}` } : {}) };
+    return { ...extra, ...outboundAuth(this.#options.token, this.#options.levelKeys) };
   }
 
   async #request(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {

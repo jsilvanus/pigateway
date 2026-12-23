@@ -1,8 +1,11 @@
 import type { FastifyBaseLogger } from "fastify";
+import { outboundAuth, type LevelKeys } from "../access/outbound.js";
 
 export interface PiPerceptionClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** One key per caller level (PIGATEWAY_<APP>_KEY_<LEVEL>). Unset levels use `token`. */
+  levelKeys?: LevelKeys | undefined;
   fetchFn?: typeof fetch;
   logger?: FastifyBaseLogger | undefined;
 }
@@ -10,12 +13,14 @@ export interface PiPerceptionClientOptions {
 export class PiPerceptionClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #levelKeys: LevelKeys;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
 
   constructor(options: PiPerceptionClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#levelKeys = options.levelKeys ?? {};
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
   }
@@ -35,7 +40,7 @@ export class PiPerceptionClient {
     }
     const headers: Record<string, string> = {
       accept: "application/json",
-      ...(this.#token ? { authorization: `Bearer ${this.#token}`, "x-api-key": this.#token } : {})
+      ...outboundAuth(this.#token, this.#levelKeys, true)
     };
     if (body !== undefined) {
       headers["content-type"] = "application/json";

@@ -1,5 +1,9 @@
 import { parseHttpTargets, type HttpTarget } from "./rules/http-targets.js";
 import { ACCESS_LEVELS, accessKeyEnvName, parseAccessEnforce, type AccessEnforce, type AccessLevel } from "./access/levels.js";
+import { levelKeysFromEnv, type LevelKeys } from "./access/outbound.js";
+
+/** Downstream apps pigateway calls with a key per caller level (PIGATEWAY_<APP>_KEY_<LEVEL>). */
+export const OUTBOUND_APPS = ["pivoice", "pisound", "pitally", "pitube", "pimatrix", "pigraphics", "piprogram", "pirundown-designer", "pipoe", "pistorage", "piagent", "pinotify", "pitimer", "piperception", "pispace"] as const;
 export type RuntimeMode = "simulation" | "production";
 
 export interface AppConfig {
@@ -31,8 +35,8 @@ export interface AppConfig {
   pisoundAllowedHosts?: string[] | undefined;
   pisoundApiUrl?: string | undefined;
   pisoundApiToken?: string | undefined;
-  /** Keys pigateway sends to pisound per caller level (PIGATEWAY_PISOUND_KEY_<LEVEL>); pisound's own PISOUND_KEY_<LEVEL>. */
-  pisoundLevelKeys: Partial<Record<AccessLevel, string>>;
+  /** Keys pigateway sends to each downstream app, per caller level (PIGATEWAY_<APP>_KEY_<LEVEL>). */
+  outboundLevelKeys: Record<string, LevelKeys>;
   pitubeApiUrl?: string | undefined;
   pitallyApiUrl?: string | undefined;
   pimatrixApiUrl?: string | undefined;
@@ -132,8 +136,6 @@ export interface AppConfig {
   /** Site profile (VENUE_PROFILE_PATH) for the "Copy for AI" handoffs. Unset = no venue section. */
   venueProfilePath?: string | undefined;
   pitimerApiKey?: string | undefined;
-  /** Keys pigateway sends to pitimer per caller level (PIGATEWAY_PITIMER_KEY_<LEVEL>). */
-  pitimerLevelKeys: Partial<Record<AccessLevel, string>>;
   /** Where the Tunnus subject to actor ID map is kept (PIGATEWAY_ACTOR_MAP_FILE). Unset = in memory only. */
   actorMapFile?: string | undefined;
   ecosystemPollIntervalMs: number;
@@ -307,9 +309,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const pivoiceApiToken = env.PIGATEWAY_PIVOICE_API_TOKEN?.trim() || undefined;
   const pisoundApiUrl = urlWithScheme(env.PIGATEWAY_PISOUND_API_URL, "PIGATEWAY_PISOUND_API_URL", ["http:", "https:"]);
   const pisoundApiToken = env.PIGATEWAY_PISOUND_API_TOKEN?.trim() || undefined;
-  const pisoundLevelKeys = Object.fromEntries(
-    ACCESS_LEVELS.map((level) => [level, env[`PIGATEWAY_PISOUND_KEY_${level.replace(/-/g, "_").toUpperCase()}`]?.trim() || undefined]).filter((entry) => entry[1])
-  ) as Partial<Record<AccessLevel, string>>;
   const radioRelayApiUrl = urlWithScheme(env.PIGATEWAY_RADIO_RELAY_API_URL, "PIGATEWAY_RADIO_RELAY_API_URL", ["http:", "https:"]);
   const radioRelayApiToken = env.PIGATEWAY_RADIO_RELAY_API_TOKEN?.trim() || undefined;
   if (Boolean(radioRelayApiUrl) !== Boolean(radioRelayApiToken)) throw new Error("PIGATEWAY_RADIO_RELAY_API_URL and PIGATEWAY_RADIO_RELAY_API_TOKEN must be set together");
@@ -392,7 +391,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pivoiceApiUrl,
     pivoiceApiToken,
     pisoundEnabled,
-    pisoundLevelKeys,
+    outboundLevelKeys: Object.fromEntries(OUTBOUND_APPS.map((app) => [app, levelKeysFromEnv(env, app)])),
     pisoundUdpHost: env.PIGATEWAY_PISOUND_UDP_HOST?.trim() || "0.0.0.0",
     pisoundUdpPort: validPort(env.PIGATEWAY_PISOUND_UDP_PORT, 3102, "PIGATEWAY_PISOUND_UDP_PORT", true),
     pisoundAllowedHosts: list(env.PIGATEWAY_PISOUND_ALLOWED_HOSTS),
@@ -468,9 +467,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pitimerApiUrl,
     venueProfilePath: env.VENUE_PROFILE_PATH?.trim() || undefined,
     pitimerApiKey: env.PIGATEWAY_PITIMER_API_KEY?.trim() || undefined,
-    pitimerLevelKeys: Object.fromEntries(
-      ACCESS_LEVELS.map((level) => [level, env[`PIGATEWAY_PITIMER_KEY_${level.replace(/-/g, "_").toUpperCase()}`]?.trim() || undefined]).filter((entry) => entry[1])
-    ) as Partial<Record<AccessLevel, string>>,
     actorMapFile: env.PIGATEWAY_ACTOR_MAP_FILE?.trim() || undefined,
     ecosystemPollIntervalMs,
     ecosystemProbes,

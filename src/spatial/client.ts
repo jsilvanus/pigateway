@@ -1,8 +1,11 @@
 import type { FastifyBaseLogger } from "fastify";
+import { outboundAuth, type LevelKeys } from "../access/outbound.js";
 
 export interface PiSpaceClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** One key per caller level (PIGATEWAY_PISPACE_KEY_<LEVEL>). Unset levels use `token`. */
+  levelKeys?: LevelKeys | undefined;
   /** Bearer key for PUT /api/v1/venue/detection-areas (pispace PISPACE_EDIT_KEY). */
   editToken?: string | undefined;
   fetchFn?: typeof fetch;
@@ -12,6 +15,7 @@ export interface PiSpaceClientOptions {
 export class PiSpaceClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #levelKeys: LevelKeys;
   readonly #editToken?: string | undefined;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
@@ -19,6 +23,7 @@ export class PiSpaceClient {
   constructor(options: PiSpaceClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#levelKeys = options.levelKeys ?? {};
     this.#editToken = options.editToken;
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
@@ -42,7 +47,7 @@ export class PiSpaceClient {
       accept: "application/json",
       ...(authToken
         ? { authorization: `Bearer ${authToken}` }
-        : this.#token ? { authorization: `Bearer ${this.#token}`, "x-api-key": this.#token } : {})
+        : outboundAuth(this.#token, this.#levelKeys, true))
     };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
