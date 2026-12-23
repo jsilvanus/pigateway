@@ -215,3 +215,17 @@ test("outbound: pitimer gets its level key and x-pi-actor only for a person with
   assert.equal(seen[1]?.["x-pi-actor"], undefined);
   setCallerContext(null);
 });
+
+test("outbound: every downstream app reads its own PIGATEWAY_<APP>_KEY_<LEVEL>, and the designer name maps to its env prefix", async () => {
+  const { levelKeysFromEnv, appEnvPrefix, outboundAuth } = await import("../src/access/outbound.js");
+  const { setCallerContext } = await import("../src/access/context.js");
+  assert.equal(appEnvPrefix("pirundown-designer"), "PIRUNDOWN_DESIGNER");
+  const keys = levelKeysFromEnv({ PIGATEWAY_PIRUNDOWN_DESIGNER_KEY_OPERATE: "d-op", PIGATEWAY_PISOUND_KEY_SETUP: "s-setup" } as NodeJS.ProcessEnv, "pirundown-designer");
+  assert.deepEqual(keys, { operate: "d-op" });
+  setCallerContext({ level: "operate", via: "key" });
+  assert.deepEqual(outboundAuth("legacy", keys), { authorization: "Bearer d-op" });
+  setCallerContext({ level: "view", via: "key" });
+  assert.deepEqual(outboundAuth("legacy", keys, true), { authorization: "Bearer legacy", "x-api-key": "legacy" });
+  setCallerContext(null);
+  assert.deepEqual(outboundAuth(undefined, keys), {});
+});

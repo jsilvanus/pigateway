@@ -210,6 +210,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
         ? ({ mode: "sse" } as const)
         : undefined;
   const pivoiceActivity = new PiVoiceActivityCoordinator({
+    levelKeys: config.outboundLevelKeys["pivoice"],
     baseUrl: config.pivoiceApiUrl,
     token: config.pivoiceApiToken,
     idleCloseSeconds: config.pivoiceIdleCloseSeconds,
@@ -230,74 +231,88 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     onChange: (state) => eventBroker.emit({ type: "pivoice-activity", data: state })
   });
   const pivoiceClient = new PiVoiceClient({
+    levelKeys: config.outboundLevelKeys["pivoice"],
     baseUrl: config.pivoiceApiUrl,
     token: config.pivoiceApiToken,
     logger: app.log
   });
   const pisoundClient = new PiSoundClient({
-    levelKeys: config.pisoundLevelKeys,
+    levelKeys: config.outboundLevelKeys["pisound"],
     baseUrl: config.pisoundApiUrl,
     token: config.pisoundApiToken,
     logger: app.log
   });
   const pitallyClient = new PiTallyClient({
+    levelKeys: config.outboundLevelKeys["pitally"],
     baseUrl: config.pitallyApiUrl,
     logger: app.log
   });
   const pitubeClient = new PiTubeClient({
+    levelKeys: config.outboundLevelKeys["pitube"],
     baseUrl: config.pitubeApiUrl,
     token: config.pitubeApiToken,
     logger: app.log
   });
   const pimatrixClient = new PiMatrixClient({
+    levelKeys: config.outboundLevelKeys["pimatrix"],
     baseUrl: config.pimatrixApiUrl,
     token: config.pimatrixApiKey,
     logger: app.log
   });
   const pigraphicsClient = new PiGraphicsClient({
+    levelKeys: config.outboundLevelKeys["pigraphics"],
     baseUrl: config.pigraphicsApiUrl,
     logger: app.log
   });
   const piprogramClient = new PiProgramClient({
+    levelKeys: config.outboundLevelKeys["piprogram"],
     baseUrl: config.piprogramApiUrl,
     token: config.piprogramApiKey,
     logger: app.log
   });
   const pidesignerClient = new PiDesignerClient({
+    levelKeys: config.outboundLevelKeys["pirundown-designer"],
     baseUrl: config.pirundownDesignerApiUrl,
     logger: app.log
   });
   const pipoeClient = new PiPoeClient({
+    levelKeys: config.outboundLevelKeys["pipoe"],
     baseUrl: config.pipoeApiUrl,
     token: config.pipoeApiKey,
     logger: app.log
   });
   const pistorageClient = new PiStorageClient({
+    levelKeys: config.outboundLevelKeys["pistorage"],
     baseUrl: config.pistorageApiUrl,
     token: config.pistorageApiKey,
     logger: app.log
   });
   const piagentClient = new PiAgentClient({
+    levelKeys: config.outboundLevelKeys["piagent"],
     baseUrl: config.piagentApiUrl,
     token: config.piagentApiKey,
     logger: app.log
   });
   const pinotifyClient = new PiNotifyClient({
+    levelKeys: config.outboundLevelKeys["pinotify"],
     baseUrl: config.pinotifyApiUrl,
     token: config.pinotifyApiKey,
     logger: app.log
   });
   const pitimerClient = new PiTimerClient({
+    levelKeys: config.outboundLevelKeys["pitimer"],
     baseUrl: config.pitimerApiUrl,
     token: config.pitimerApiKey,
     logger: app.log
   });
   const piperceptionClient = new PiPerceptionClient({
+    levelKeys: config.outboundLevelKeys["piperception"],
     baseUrl: config.piperceptionApiUrl,
     token: config.piperceptionApiKey,
     logger: app.log
   });
   const pispaceClient = new PiSpaceClient({
+    levelKeys: config.outboundLevelKeys["pispace"],
     baseUrl: config.pispaceApiUrl,
     token: config.pispaceApiKey,
     editToken: config.pispaceEditKey,

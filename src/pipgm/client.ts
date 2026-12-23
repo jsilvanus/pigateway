@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
+import { outboundAuth, type LevelKeys } from "../access/outbound.js";
 
 /** Largest request body the gateway forwards for media, PPTX and Canva packages (piprogram accepts 50 MB base64). */
 export const PIPGM_UPLOAD_BODY_LIMIT = 60 * 1024 * 1024;
@@ -9,6 +10,8 @@ const UPLOAD_TIMEOUT_MS = 120_000;
 export interface PiProgramClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** One key per caller level (PIGATEWAY_<APP>_KEY_<LEVEL>). Unset levels use `token`. */
+  levelKeys?: LevelKeys | undefined;
   fetchFn?: typeof fetch;
   logger?: FastifyBaseLogger | undefined;
 }
@@ -42,12 +45,14 @@ const item = (itemId: string) => `/api/v1/pipgm/items/${encodeURIComponent(itemI
 export class PiProgramClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #levelKeys: LevelKeys;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
 
   constructor(options: PiProgramClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#levelKeys = options.levelKeys ?? {};
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
   }
@@ -68,7 +73,7 @@ export class PiProgramClient {
     }
     const headers: Record<string, string> = {
       accept: "application/json, */*",
-      ...(this.#token ? { authorization: `Bearer ${this.#token}`, "x-api-key": this.#token } : {}),
+      ...outboundAuth(this.#token, this.#levelKeys, true),
       ...(customHeaders ?? {})
     };
     const isRaw = body instanceof Uint8Array || body instanceof Buffer;
