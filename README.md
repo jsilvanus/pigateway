@@ -113,6 +113,15 @@ Unverified against the real ATEM and cameras since the code was moved from pimat
 
 ---
 
+## Access levels
+
+Shared contract for the pi apps: `admin > setup > operate > content-creation > view` (piecosystem `docs/access-levels.md`). Each `/api/v1` route declares its level in `src/access/route-levels.ts`. Unlisted reads are view; unlisted writes are admin (fail closed).
+
+- `PIGATEWAY_ACCESS_ENFORCE`: `off` (default, nothing changes), `log` (refusals are logged, requests still served), `on` (401 without a token, 403 with too low a level). Turn on only after the log is clean.
+- A Tunnus Bearer token gets its level from its groups. `PIGATEWAY_API_KEY` counts as admin, so existing callers keep working.
+- `PIGATEWAY_KEY_<LEVEL>` (`VIEW`, `CONTENT_CREATION`, `OPERATE`, `SETUP`, `ADMIN`): one static key per level for machine callers. A key never has more than one level.
+- Hosts in `PIGATEWAY_AUTH_ALLOWED_HOSTS` still pass without a token. This stays until the operator PC has its own Tunnus identity.
+
 ## Pi Ecosystem Integration & Status Updates
 
 This project is an integral component of the [Pi Production Ecosystem](file:///d:/piecosystem).

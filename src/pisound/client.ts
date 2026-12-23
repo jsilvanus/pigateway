@@ -1,8 +1,12 @@
 import type { FastifyBaseLogger } from "fastify";
+import { currentCallerLevel } from "../access/context.js";
+import type { AccessLevel } from "../access/levels.js";
 
 export interface PiSoundClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** One key per level, sent for a caller of that level (PIGATEWAY_PISOUND_KEY_<LEVEL>). Unset levels use `token`. */
+  levelKeys?: Partial<Record<AccessLevel, string>> | undefined;
   fetchFn?: typeof fetch;
   logger?: FastifyBaseLogger | undefined;
 }
@@ -22,12 +26,14 @@ export interface PiSoundCallOptions {
 export class PiSoundClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #levelKeys: Partial<Record<AccessLevel, string>>;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
 
   constructor(options: PiSoundClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#levelKeys = options.levelKeys ?? {};
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
   }
@@ -52,11 +58,15 @@ export class PiSoundClient {
     }
     // Only the headers built here are sent. Nothing a client sent to the gateway is copied, so a client cannot set
     // x-pisound-role. The role header is set from the gateway's own check (see dsp-caller.ts) and only for "admin".
+    // With a key for the caller's level (set by the access gate), pisound gets that key and no role header.
+    // Without one, the existing token and role header are sent as before.
+    const callerLevel = currentCallerLevel();
+    const levelKey = callerLevel ? this.#levelKeys[callerLevel] : undefined;
     const headers: Record<string, string> = {
       accept: "application/json",
-      ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {})
+      ...(levelKey ? { authorization: `Bearer ${levelKey}` } : this.#token ? { authorization: `Bearer ${this.#token}` } : {})
     };
-    if (options.role === "admin") {
+    if (!levelKey && options.role === "admin") {
       headers["x-pisound-role"] = "admin";
     }
     if (body !== undefined) {
