@@ -15,6 +15,8 @@ export interface PiVoiceActivityOptions {
   delivery?: { mode: "sse" } | { mode: "push"; url: string; token?: string | undefined } | undefined;
   /** Called with the Auditor session id once PiVoice opened a session, and with null when it closed. */
   onSession?: (sessionId: string | null) => void;
+  /** How often PiVoice's own session view is compared with this record. 0 turns the check off. Default 10 s. */
+  reconcileIntervalMs?: number;
 }
 
 export interface PiVoiceActivityState {
@@ -27,6 +29,9 @@ export interface PiVoiceActivityState {
   /** When the next start attempt is allowed after a failure (ISO), null when none is scheduled. */
   nextAttemptAt: string | null;
 }
+
+/** How often the session record is checked against PiVoice's own view (see reconcile). */
+export const RECONCILE_INTERVAL_MS = 10_000;
 
 /** Start retries after a failure: first wait, doubling per failure, capped. */
 export const START_BACKOFF_BASE_MS = 5_000;
@@ -67,10 +72,21 @@ export class PiVoiceActivityCoordinator {
   #failures = 0;
   #lastLoggedError: string | null = null;
   #latestTrigger: "speech" | "music" = "speech";
+  /** The Auditor session id this record follows, as last opened or adopted. */
+  #sessionId: string | null = null;
+  #reconcileTimer: NodeJS.Timeout | null = null;
+  #reconciling = false;
 
   constructor(options: PiVoiceActivityOptions) {
     this.#options = options;
     this.#fetch = options.fetchFn ?? fetch;
+    const interval = options.reconcileIntervalMs ?? RECONCILE_INTERVAL_MS;
+    if (options.baseUrl && interval > 0) {
+      this.#reconcileTimer = setInterval(() => {
+        void this.reconcile().catch((err: unknown) => this.#options.logger?.warn({ event: "pivoice_session_reconcile_failed", component: "pivoice", err }, "PiVoice session check failed"));
+      }, interval);
+      this.#reconcileTimer.unref?.();
+    }
     this.#state = {
       configured: Boolean(options.baseUrl),
       session: "closed",
@@ -125,6 +141,8 @@ export class PiVoiceActivityCoordinator {
 
   async close(): Promise<void> {
     this.#clearTimer();
+    if (this.#reconcileTimer) clearInterval(this.#reconcileTimer);
+    this.#reconcileTimer = null;
     this.#active = false;
     if (this.#operation) await this.#operation.catch(() => undefined);
     if (this.#state.session === "open") await this.#stop("gateway-shutdown");
@@ -176,6 +194,7 @@ export class PiVoiceActivityCoordinator {
     try {
       const started = (await this.#operation) as Record<string, unknown>;
       const sessionId = started.sessionId ?? started.session_id ?? started.id;
+      this.#sessionId = typeof sessionId === "string" && sessionId ? sessionId : null;
       if (typeof sessionId === "string" && sessionId) this.#options.onSession?.(sessionId);
       this.#options.logger?.info(
         { event: "pivoice_session_open", component: "pivoice", trigger, session: typeof sessionId === "string" ? sessionId : null, attempt: this.#failures + 1 },
@@ -230,6 +249,7 @@ export class PiVoiceActivityCoordinator {
     this.#operation = this.#request("/api/v1/activity/session/stop", { reason });
     try {
       await this.#operation;
+      this.#sessionId = null;
       this.#options.onSession?.(null);
       this.#options.logger?.info({ event: "pivoice_session_closed", component: "pivoice", reason }, "PiVoice activity session closed");
       this.#state.session = "closed";
@@ -244,6 +264,95 @@ export class PiVoiceActivityCoordinator {
     } finally {
       this.#operation = null;
       if (this.#state.session === "closed" && this.#active) void this.#start(this.#latestTrigger);
+    }
+  }
+
+  /**
+   * Compares this record with PiVoice's own view of its Auditor session, and heals it when they disagree:
+   * - open here, PiVoice runs none (the Auditor restarted or closed it): close the record, reopen if speech is active;
+   * - open here, PiVoice runs another id: follow that one;
+   * - closed or failed here, PiVoice already runs one: adopt it;
+   * - failed here, PiVoice runs none: close the record, and retry the start if speech is active (the start backoff still applies, Retry-After included).
+   * When PiVoice cannot be asked, nothing changes.
+   */
+  async reconcile(): Promise<void> {
+    if (!this.#options.baseUrl || this.#reconciling || this.#operation) return;
+    const state = this.#state.session;
+    if (state !== "open" && state !== "closed" && state !== "error") return;
+    this.#reconciling = true;
+    try {
+      const pivoice = await this.#pivoiceSession();
+      if (pivoice === undefined || this.#operation || this.#state.session !== state) return;
+      if (state === "open") {
+        if (this.#sessionId === null || pivoice === this.#sessionId) return;
+        const previous = this.#sessionId;
+        this.#clearTimer();
+        this.#sessionId = null;
+        this.#state.session = "closed";
+        this.#state.trigger = null;
+        this.#options.onSession?.(null);
+        if (pivoice) {
+          this.#adopt(pivoice, previous, "replaced");
+          return;
+        }
+        this.#logHeal("closed", previous, null);
+        this.#publish();
+        if (this.#active) void this.#start(this.#latestTrigger);
+        return;
+      }
+      if (pivoice) {
+        this.#adopt(pivoice, null, "adopted");
+        return;
+      }
+      if (state === "error") {
+        this.#state.session = "closed";
+        this.#state.lastError = null;
+        this.#publish();
+      }
+      if (this.#active) void this.#start(this.#latestTrigger);
+    } finally {
+      this.#reconciling = false;
+    }
+  }
+
+  #adopt(sessionId: string, previous: string | null, action: "adopted" | "replaced"): void {
+    this.#sessionId = sessionId;
+    this.#state.session = "open";
+    this.#state.trigger = this.#state.trigger ?? this.#latestTrigger;
+    this.#state.lastError = null;
+    this.#state.nextAttemptAt = null;
+    this.#failures = 0;
+    this.#retryAt = 0;
+    this.#lastLoggedError = null;
+    this.#options.onSession?.(sessionId);
+    this.#logHeal(action, previous, sessionId);
+    this.#publish();
+    if (!this.#active) this.#scheduleClose();
+  }
+
+  #logHeal(action: string, previousSession: string | null, session: string | null): void {
+    this.#options.logger?.info(
+      { event: "pivoice_session_healed", component: "pivoice", action, previousSession, session },
+      `PiVoice session record healed (${action}): ${previousSession ?? "none"} -> ${session ?? "none"}`
+    );
+  }
+
+  /** PiVoice's view of its Auditor session: the id, null when it runs none, undefined when it cannot be asked. */
+  async #pivoiceSession(): Promise<string | null | undefined> {
+    const base = (this.#options.baseUrl ?? "").replace(/\/$/, "");
+    try {
+      const response = await this.#fetch(`${base}/api/v1/status`, {
+        method: "GET",
+        headers: this.#headers(),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!response.ok) return undefined;
+      const body = (await response.json().catch(() => null)) as { auditorLive?: { running?: unknown; sessionId?: unknown } } | null;
+      const live = body?.auditorLive;
+      if (!live || typeof live !== "object") return undefined;
+      return live.running === true && typeof live.sessionId === "string" && live.sessionId ? live.sessionId : null;
+    } catch {
+      return undefined;
     }
   }
 
