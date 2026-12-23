@@ -28,6 +28,8 @@ export const UI_FORWARD_TOKEN = randomBytes(32).toString("hex");
 /** The picontrol UI forward marks its in-process calls with the secret, the listener role and (for admins) "1". */
 export const UI_ROLE_HEADER = "x-pigateway-ui-role";
 export const UI_ADMIN_HEADER = "x-pigateway-ui-admin";
+/** The Tunnus subject of the signed-in user; not sent for a PIN session, which names no person. */
+export const UI_SUBJECT_HEADER = "x-pigateway-ui-subject";
 
 /**
  * True when the call is the picontrol UI forward's in-process call (ui-setup.ts), proven by the process-local secret.
@@ -39,6 +41,15 @@ export function isUiForward(request: FastifyRequest): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(UI_FORWARD_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The verified Tunnus subject of the caller: from a Bearer token, or from the session of the picontrol UI. */
+export function callerSubject(request: FastifyRequest): string | undefined {
+  if (isUiForward(request)) {
+    const subject = request.headers[UI_SUBJECT_HEADER];
+    return typeof subject === "string" && subject ? subject : undefined;
+  }
+  return (request as unknown as { user?: { sub?: string } }).user?.sub;
 }
 
 export function dspCaller(request: FastifyRequest, authAllowedHosts?: string[]): DspCaller {

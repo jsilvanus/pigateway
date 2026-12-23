@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { callerSubject } from "../pisound/dsp-caller.js";
 import { PIPGM_UPLOAD_BODY_LIMIT, type PiProgramClient } from "./client.js";
 import type { SoundOutputForwarder } from "./sound-output-forwarder.js";
 
@@ -252,8 +253,8 @@ export function registerPiPgmRoutes(app: FastifyInstance, options: { client: PiP
     return handle(() => client.getHymnals(), reply);
   });
 
-  const withCreator = (request: { user?: { sub?: string } }, body: unknown): unknown => {
-    const authCreator = request.user?.sub;
+  const withCreator = (request: FastifyRequest, body: unknown): unknown => {
+    const authCreator = callerSubject(request);
     if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
     // The creator is the verified Tunnus subject only. A creator sent in the body is dropped.
     const { creator: _ignoredCreator, ...record } = body as Record<string, unknown>;
@@ -261,23 +262,32 @@ export function registerPiPgmRoutes(app: FastifyInstance, options: { client: PiP
   };
 
   app.post("/api/v1/pipgm/items/hymn", async (request, reply) => {
-    return handle(() => client.createHymnItem(withCreator(request as never, request.body)), reply);
+    return handle(() => client.createHymnItem(withCreator(request, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/youtube", async (request, reply) => {
-    return handle(() => client.createYouTubeItem(withCreator(request as never, request.body)), reply);
+    return handle(() => client.createYouTubeItem(withCreator(request, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/media", { bodyLimit: PIPGM_UPLOAD_BODY_LIMIT }, async (request, reply) => {
-    return handle(() => client.createMediaItem(withCreator(request as never, request.body)), reply);
+    return handle(() => client.createMediaItem(withCreator(request, request.body)), reply);
   });
 
   app.post("/api/v1/pipgm/items/pptx", { bodyLimit: PIPGM_UPLOAD_BODY_LIMIT }, async (request, reply) => {
-    return handle(() => client.createPptxItem(withCreator(request as never, request.body)), reply);
+    return handle(() => client.createPptxItem(withCreator(request, request.body)), reply);
+  });
+
+  app.post<{ Params: { itemId: string } }>("/api/v1/pipgm/items/:itemId/slides/convert", async (request, reply) => {
+    return handle(() => client.convertSlides(request.params.itemId), reply);
+  });
+
+  // The usage log: when items were on a feed, played, or marked as used
+  app.get<{ Querystring: Record<string, string | undefined> }>("/api/v1/pipgm/usage", async (request, reply) => {
+    return handle(() => client.getUsage(request.query), reply);
   });
 
   app.post("/api/v1/pipgm/items/canva", async (request, reply) => {
-    return handle(() => client.createCanvaItem(withCreator(request as never, request.body)), reply);
+    return handle(() => client.createCanvaItem(withCreator(request, request.body)), reply);
   });
 
   app.put<{ Params: { itemId: string } }>("/api/v1/pipgm/items/:itemId/use-at", async (request, reply) => {
