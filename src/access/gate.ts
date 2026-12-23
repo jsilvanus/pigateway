@@ -28,6 +28,8 @@ type Caller =
 
 export interface GateDecision {
   allow: boolean;
+  /** The caller's verified level, when the caller has one (set for the outbound key choice). */
+  level?: AccessLevel | undefined;
   statusCode: 401 | 403 | 200;
   message: string;
   need: string;
@@ -96,9 +98,9 @@ export function createAccessGate(options: AccessGateOptions) {
       const have = caller.level;
       const via = caller.kind === "tunnus" ? "tunnus" : "key";
       if (levelAtLeast(have, need)) {
-        return { allow: true, statusCode: 200, message: "", need, have: have ?? "none", via };
+        return { allow: true, level: have, statusCode: 200, message: "", need, have: have ?? "none", via };
       }
-      return { allow: false, statusCode: 403, message: `This needs the ${need} level`, need, have: have ?? "none", via };
+      return { allow: false, level: have, statusCode: 403, message: `This needs the ${need} level`, need, have: have ?? "none", via };
     }
   };
 }

@@ -29,6 +29,7 @@ import type { AppConfig } from "./config.js";
 import { GatewayEventBroker, type GatewayEvent } from "./events.js";
 import { isIpWhitelisted } from "./ip-whitelist.js";
 import { createAccessGate } from "./access/gate.js";
+import { setCallerContext } from "./access/context.js";
 import { PiVoiceUdpReceiver } from "./pivoice/telemetry.js";
 import { PiSoundUdpReceiver } from "./pisound/telemetry.js";
 import { PiVoiceActivityCoordinator } from "./pivoice/activity-coordinator.js";
@@ -234,6 +235,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     logger: app.log
   });
   const pisoundClient = new PiSoundClient({
+    levelKeys: config.pisoundLevelKeys,
     baseUrl: config.pisoundApiUrl,
     token: config.pisoundApiToken,
     logger: app.log
@@ -742,35 +744,33 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     return payload;
   });
 
-  // Access levels (piecosystem docs/access-levels.md). Off (default): no check at all, as before. Log: decide and log
-  // each refusal, still serve. On: refuse with 401 (no token) or 403 (level too low). Runs before the checks below.
-  const accessGate = config.accessEnforce === "off"
-    ? undefined
-    : createAccessGate({
-        mode: config.accessEnforce,
-        apiKey: config.apiKey,
-        levelKeys: config.accessLevelKeys,
-        allowedHosts: config.authAllowedHosts,
-        verifier: oidcVerifier
-      });
-  if (accessGate) {
-    app.addHook("onRequest", async (request, reply) => {
-      if (!(request.url.split("?")[0] ?? "").startsWith("/api/v1/")) return;
-      const decision = await accessGate.evaluate(request);
-      if (decision.allow) return;
-      const fields = `${request.method} ${request.url.split("?")[0]} need=${decision.need} have=${decision.have} via=${decision.via}`;
-      if (accessGate.mode === "log") {
-        request.log.warn({ access: "would-refuse", status: decision.statusCode }, `access ${fields}`);
-        return;
-      }
-      request.log.warn({ access: "refused", status: decision.statusCode }, `access ${fields}`);
-      return reply.status(decision.statusCode).send({
-        statusCode: decision.statusCode,
-        error: decision.statusCode === 401 ? "Unauthorized" : "Forbidden",
-        message: decision.message
-      });
+  // Access levels (piecosystem docs/access-levels.md). The gate always reads the caller's level, so outbound calls can use
+  // the key for that level. Off (default): nothing is refused or logged. Log: refusals are logged, still served. On: 401
+  // without a token, 403 below the level. Runs before the checks below.
+  const accessGate = createAccessGate({
+    mode: config.accessEnforce,
+    apiKey: config.apiKey,
+    levelKeys: config.accessLevelKeys,
+    allowedHosts: config.authAllowedHosts,
+    verifier: oidcVerifier
+  });
+  app.addHook("onRequest", async (request, reply) => {
+    if (!(request.url.split("?")[0] ?? "").startsWith("/api/v1/")) return;
+    const decision = await accessGate.evaluate(request);
+    setCallerContext(decision.level && (decision.via === "tunnus" || decision.via === "key") ? { level: decision.level, via: decision.via } : null);
+    if (decision.allow || accessGate.mode === "off") return;
+    const fields = `${request.method} ${request.url.split("?")[0]} need=${decision.need} have=${decision.have} via=${decision.via}`;
+    if (accessGate.mode === "log") {
+      request.log.warn({ access: "would-refuse", status: decision.statusCode }, `access ${fields}`);
+      return;
+    }
+    request.log.warn({ access: "refused", status: decision.statusCode }, `access ${fields}`);
+    return reply.status(decision.statusCode).send({
+      statusCode: decision.statusCode,
+      error: decision.statusCode === 401 ? "Unauthorized" : "Forbidden",
+      message: decision.message
     });
-  }
+  });
 
   // Writes under /api/v1 need the API key or valid Tunnus OIDC token unless the client is on the allowed list.
   app.addHook("onRequest", async (request, reply) => {

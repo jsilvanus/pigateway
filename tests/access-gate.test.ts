@@ -136,3 +136,30 @@ test("buildApp: mode log serves the request it would refuse", async () => {
   assert.equal(res.statusCode, 200);
   await app.close();
 });
+
+test("outbound: pisound gets the key for the caller's level, the legacy token without one", async () => {
+  const { setCallerContext } = await import("../src/access/context.js");
+  const { PiSoundClient } = await import("../src/pisound/client.js");
+  const seen: Array<Record<string, string>> = [];
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    seen.push(init.headers as Record<string, string>);
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  const client = new PiSoundClient({
+    baseUrl: "http://pisound.test",
+    token: "legacy",
+    levelKeys: { operate: "pisound-operate" },
+    fetchFn
+  });
+  setCallerContext({ level: "operate", via: "tunnus" });
+  await client.requestWithStatus("POST", "/api/v1/mics/1/mute", {}, 1000, { role: "admin" });
+  assert.equal(seen[0]?.authorization, "Bearer pisound-operate");
+  assert.equal(seen[0]?.["x-pisound-role"], undefined);
+  setCallerContext({ level: "view", via: "tunnus" });
+  await client.requestWithStatus("GET", "/api/v1/mixes", undefined, 1000);
+  assert.equal(seen[1]?.authorization, "Bearer legacy");
+  setCallerContext(null);
+  await client.requestWithStatus("POST", "/api/v1/reset", undefined, 1000, { role: "admin" });
+  assert.equal(seen[2]?.authorization, "Bearer legacy");
+  assert.equal(seen[2]?.["x-pisound-role"], "admin");
+});

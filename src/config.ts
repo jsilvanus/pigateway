@@ -31,6 +31,8 @@ export interface AppConfig {
   pisoundAllowedHosts?: string[] | undefined;
   pisoundApiUrl?: string | undefined;
   pisoundApiToken?: string | undefined;
+  /** Keys pigateway sends to pisound per caller level (PIGATEWAY_PISOUND_KEY_<LEVEL>); pisound's own PISOUND_KEY_<LEVEL>. */
+  pisoundLevelKeys: Partial<Record<AccessLevel, string>>;
   pitubeApiUrl?: string | undefined;
   pitallyApiUrl?: string | undefined;
   pimatrixApiUrl?: string | undefined;
@@ -301,6 +303,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const pivoiceApiToken = env.PIGATEWAY_PIVOICE_API_TOKEN?.trim() || undefined;
   const pisoundApiUrl = urlWithScheme(env.PIGATEWAY_PISOUND_API_URL, "PIGATEWAY_PISOUND_API_URL", ["http:", "https:"]);
   const pisoundApiToken = env.PIGATEWAY_PISOUND_API_TOKEN?.trim() || undefined;
+  const pisoundLevelKeys = Object.fromEntries(
+    ACCESS_LEVELS.map((level) => [level, env[`PIGATEWAY_PISOUND_KEY_${level.replace(/-/g, "_").toUpperCase()}`]?.trim() || undefined]).filter((entry) => entry[1])
+  ) as Partial<Record<AccessLevel, string>>;
   const radioRelayApiUrl = urlWithScheme(env.PIGATEWAY_RADIO_RELAY_API_URL, "PIGATEWAY_RADIO_RELAY_API_URL", ["http:", "https:"]);
   const radioRelayApiToken = env.PIGATEWAY_RADIO_RELAY_API_TOKEN?.trim() || undefined;
   if (Boolean(radioRelayApiUrl) !== Boolean(radioRelayApiToken)) throw new Error("PIGATEWAY_RADIO_RELAY_API_URL and PIGATEWAY_RADIO_RELAY_API_TOKEN must be set together");
@@ -383,6 +388,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pivoiceApiUrl,
     pivoiceApiToken,
     pisoundEnabled,
+    pisoundLevelKeys,
     pisoundUdpHost: env.PIGATEWAY_PISOUND_UDP_HOST?.trim() || "0.0.0.0",
     pisoundUdpPort: validPort(env.PIGATEWAY_PISOUND_UDP_PORT, 3102, "PIGATEWAY_PISOUND_UDP_PORT", true),
     pisoundAllowedHosts: list(env.PIGATEWAY_PISOUND_ALLOWED_HOSTS),
