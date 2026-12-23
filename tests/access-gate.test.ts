@@ -163,3 +163,55 @@ test("outbound: pisound gets the key for the caller's level, the legacy token wi
   assert.equal(seen[2]?.authorization, "Bearer legacy");
   assert.equal(seen[2]?.["x-pisound-role"], "admin");
 });
+
+test("every registered /api/v1 route has a declared level (reads included)", async () => {
+  const app = buildApp(loadConfig({}));
+  await app.ready();
+  const table = (app as unknown as { routeTable: Set<string> }).routeTable;
+  const undeclared: string[] = [];
+  for (const key of table) {
+    const [method, raw] = key.split(" ");
+    if (!method || !raw || !raw.startsWith("/api/v1/") || raw.includes("*")) continue;
+    const concrete = raw.replace(/\{[^}]+\}/g, "x");
+    if (requiredAccessFor(method, concrete).source !== "rule") undeclared.push(`${method} ${raw}`);
+  }
+  await app.close();
+  assert.deepEqual(undeclared, [], "declare these in src/access/route-levels.ts");
+});
+
+test("timer stopgap: create and edit only, and only when called", async () => {
+  const { isTimerEditStopgap } = await import("../src/ui/ui-listener.js");
+  assert.equal(isTimerEditStopgap("POST", "/api/v1/timers"), true);
+  assert.equal(isTimerEditStopgap("PUT", "/api/v1/timers/t1"), true);
+  assert.equal(isTimerEditStopgap("POST", "/api/v1/timers/t1/run"), false);
+  assert.equal(isTimerEditStopgap("POST", "/api/v1/timers/mute"), false);
+});
+
+test("actor map: random ID per subject, stable, no name in it", async () => {
+  const { createActorMap } = await import("../src/access/actor-map.js");
+  const map = createActorMap();
+  const a = map.idFor("subject-a");
+  assert.match(a, /^act_[0-9a-f]{12}$/);
+  assert.equal(map.idFor("subject-a"), a);
+  assert.notEqual(map.idFor("subject-b"), a);
+});
+
+test("outbound: pitimer gets its level key and x-pi-actor only for a person with a level", async () => {
+  const { setCallerContext } = await import("../src/access/context.js");
+  const { PiTimerClient } = await import("../src/timer/client.js");
+  const seen: Array<Record<string, string>> = [];
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    seen.push(init.headers as Record<string, string>);
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  const client = new PiTimerClient({ baseUrl: "http://pitimer.test", token: "legacy", levelKeys: { operate: "timer-operate" }, fetchFn });
+  setCallerContext({ level: "operate", via: "tunnus", actor: "act_0123456789ab" });
+  await client.request("POST", "/api/v1/timers/t1/run", {});
+  assert.equal(seen[0]?.authorization, "Bearer timer-operate");
+  assert.equal(seen[0]?.["x-pi-actor"], "act_0123456789ab");
+  setCallerContext({ level: "view", via: "tunnus", actor: "act_x" });
+  await client.request("GET", "/api/v1/timers");
+  assert.equal(seen[1]?.authorization, "Bearer legacy");
+  assert.equal(seen[1]?.["x-pi-actor"], undefined);
+  setCallerContext(null);
+});

@@ -132,6 +132,10 @@ export interface AppConfig {
   /** Site profile (VENUE_PROFILE_PATH) for the "Copy for AI" handoffs. Unset = no venue section. */
   venueProfilePath?: string | undefined;
   pitimerApiKey?: string | undefined;
+  /** Keys pigateway sends to pitimer per caller level (PIGATEWAY_PITIMER_KEY_<LEVEL>). */
+  pitimerLevelKeys: Partial<Record<AccessLevel, string>>;
+  /** Where the Tunnus subject to actor ID map is kept (PIGATEWAY_ACTOR_MAP_FILE). Unset = in memory only. */
+  actorMapFile?: string | undefined;
   ecosystemPollIntervalMs: number;
   /** PIGATEWAY_ECOSYSTEM_PROBES=off stops all health probing of other services. Default on. */
   ecosystemProbes?: boolean | undefined;
@@ -464,6 +468,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pitimerApiUrl,
     venueProfilePath: env.VENUE_PROFILE_PATH?.trim() || undefined,
     pitimerApiKey: env.PIGATEWAY_PITIMER_API_KEY?.trim() || undefined,
+    pitimerLevelKeys: Object.fromEntries(
+      ACCESS_LEVELS.map((level) => [level, env[`PIGATEWAY_PITIMER_KEY_${level.replace(/-/g, "_").toUpperCase()}`]?.trim() || undefined]).filter((entry) => entry[1])
+    ) as Partial<Record<AccessLevel, string>>,
+    actorMapFile: env.PIGATEWAY_ACTOR_MAP_FILE?.trim() || undefined,
     ecosystemPollIntervalMs,
     ecosystemProbes,
     radioRelayApiUrl,

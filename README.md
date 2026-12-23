@@ -121,6 +121,10 @@ Shared contract for the pi apps: `admin > setup > operate > content-creation > v
 - A Tunnus Bearer token gets its level from its groups. `PIGATEWAY_API_KEY` counts as admin, so existing callers keep working.
 - `PIGATEWAY_KEY_<LEVEL>` (`VIEW`, `CONTENT_CREATION`, `OPERATE`, `SETUP`, `ADMIN`): one static key per level for machine callers. A key never has more than one level.
 - Hosts in `PIGATEWAY_AUTH_ALLOWED_HOSTS` still pass without a token. This stays until the operator PC has its own Tunnus identity.
+- Outbound, per caller level: `PIGATEWAY_PISOUND_KEY_<LEVEL>` and `PIGATEWAY_PITIMER_KEY_<LEVEL>` are the keys pigateway sends to those apps (the apps hold the same values as `PISOUND_KEY_<LEVEL>` / `PITIMER_KEY_<LEVEL>`). Without them the old token is sent.
+- Pitimer gets `x-pi-actor`: a random ID per Tunnus subject, mapped inside pigateway (`PIGATEWAY_ACTOR_MAP_FILE` keeps the map across restarts). Names and e-mail addresses never leave pigateway.
+- Timer create and edit need the relay's setup capability while enforcement is `on`. With enforcement off nothing changes.
+- Unlisted routes are admin. A test fails if a registered route has no declared level.
 
 ## Pi Ecosystem Integration & Status Updates
 

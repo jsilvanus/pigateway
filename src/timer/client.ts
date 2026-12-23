@@ -1,8 +1,12 @@
 import type { FastifyBaseLogger } from "fastify";
+import { currentCallerActor, currentCallerLevel } from "../access/context.js";
+import type { AccessLevel } from "../access/levels.js";
 
 export interface PiTimerClientOptions {
   baseUrl?: string | undefined;
   token?: string | undefined;
+  /** One key per level, sent for a caller of that level (PIGATEWAY_PITIMER_KEY_<LEVEL>). Unset levels use `token`. */
+  levelKeys?: Partial<Record<AccessLevel, string>> | undefined;
   fetchFn?: typeof fetch;
   logger?: FastifyBaseLogger | undefined;
 }
@@ -10,12 +14,14 @@ export interface PiTimerClientOptions {
 export class PiTimerClient {
   readonly #baseUrl?: string | undefined;
   readonly #token?: string | undefined;
+  readonly #levelKeys: Partial<Record<AccessLevel, string>>;
   readonly #fetch: typeof fetch;
   readonly #logger?: FastifyBaseLogger | undefined;
 
   constructor(options: PiTimerClientOptions) {
     this.#baseUrl = options.baseUrl?.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#levelKeys = options.levelKeys ?? {};
     this.#fetch = options.fetchFn ?? fetch;
     this.#logger = options.logger;
   }
@@ -33,9 +39,15 @@ export class PiTimerClient {
     if (!this.#baseUrl) {
       throw Object.assign(new Error("PiTimer is not configured"), { statusCode: 503, code: "PITIMER_NOT_CONFIGURED" });
     }
+    // For a caller with a level key (set by the access gate), pitimer gets that key and the caller's actor ID as owner.
+    // The actor ID is random and maps to a person only inside pigateway. Without a key the legacy token is sent as before.
+    const callerLevel = currentCallerLevel();
+    const levelKey = callerLevel ? this.#levelKeys[callerLevel] : undefined;
+    const actor = levelKey ? currentCallerActor() : undefined;
     const headers: Record<string, string> = {
       accept: "application/json",
-      ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {})
+      ...(levelKey ? { authorization: `Bearer ${levelKey}` } : this.#token ? { authorization: `Bearer ${this.#token}` } : {}),
+      ...(actor ? { "x-pi-actor": actor } : {})
     };
     if (body !== undefined) {
       headers["content-type"] = "application/json";

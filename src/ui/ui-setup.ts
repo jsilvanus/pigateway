@@ -44,7 +44,12 @@ export function createUiForward(app: FastifyInstance, config: AppConfig): UiForw
       }
     }
     const headers: Record<string, string> = {};
-    if (config.apiKey) headers.authorization = `Bearer ${config.apiKey}`;
+    // The key for the level of the person behind this listener session, so the gateway's level check binds UI users.
+    // Without a level key for it, the existing admin key is sent as before.
+    const uiLevel = request.role === "viewer" ? "view" : request.role === "relay" ? "operate" : request.admin ? "admin" : "setup";
+    const levelKey = config.accessLevelKeys?.[uiLevel];
+    if (levelKey) headers.authorization = `Bearer ${levelKey}`;
+    else if (config.apiKey) headers.authorization = `Bearer ${config.apiKey}`;
     if (payload !== undefined) headers["content-type"] = "application/json";
     // The route handlers that depend on who is asking (running an action list) read this. It is set here, from the listener.
     if (request.role) headers["x-ui-role"] = request.role;
@@ -140,11 +145,11 @@ export function createUiListeners(
   const remoteGate = makeRemoteGate(config, app.log);
   const specs: UiListenerSpec[] = [];
   if (config.uiPort !== undefined) {
-    specs.push({ role: "lan", host: "0.0.0.0", port: config.uiPort, app: buildUiListener({ role: "lan", auth: lanAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, logger: app.log }) });
+    specs.push({ role: "lan", host: "0.0.0.0", port: config.uiPort, app: buildUiListener({ role: "lan", auth: lanAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, timerStopgap: config.accessEnforce === "on", logger: app.log }) });
   }
   if (config.uiRelayPort !== undefined) {
     // Local only: the ssh tunnel from the relay is the way in.
-    specs.push({ role: "relay", host: "127.0.0.1", port: config.uiRelayPort, app: buildUiListener({ role: "relay", auth: relayAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, remoteGate, logger: app.log }) });
+    specs.push({ role: "relay", host: "127.0.0.1", port: config.uiRelayPort, app: buildUiListener({ role: "relay", auth: relayAuth, forward, openEvents, corsOrigins: config.uiCorsOrigins, modules, previewUpstream, remoteGate, timerStopgap: config.accessEnforce === "on", logger: app.log }) });
   }
   // No hooks here: this is called after the main app may already be listening, and Fastify refuses addHook then.
   // The caller closes the listeners (see main.ts).

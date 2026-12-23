@@ -21,7 +21,7 @@ export interface AccessGateOptions {
 }
 
 type Caller =
-  | { kind: "tunnus"; level: AccessLevel | undefined }
+  | { kind: "tunnus"; level: AccessLevel | undefined; sub: string }
   | { kind: "key"; level: AccessLevel }
   | { kind: "allowed-host" }
   | { kind: "none"; invalidToken: boolean };
@@ -30,6 +30,8 @@ export interface GateDecision {
   allow: boolean;
   /** The caller's verified level, when the caller has one (set for the outbound key choice). */
   level?: AccessLevel | undefined;
+  /** The Tunnus subject of a person caller (never sent to the Pi apps; mapped to an actor ID). */
+  sub?: string | undefined;
   statusCode: 401 | 403 | 200;
   message: string;
   need: string;
@@ -60,7 +62,7 @@ export function createAccessGate(options: AccessGateOptions) {
     if (options.verifier && bearer && bearer.startsWith("ey")) {
       try {
         const user = await options.verifier.verify(bearer);
-        return { kind: "tunnus", level: levelFromTunnusUser(user) };
+        return { kind: "tunnus", level: levelFromTunnusUser(user), sub: user.sub };
       } catch {
         return { kind: "none", invalidToken: true };
       }
@@ -98,7 +100,7 @@ export function createAccessGate(options: AccessGateOptions) {
       const have = caller.level;
       const via = caller.kind === "tunnus" ? "tunnus" : "key";
       if (levelAtLeast(have, need)) {
-        return { allow: true, level: have, statusCode: 200, message: "", need, have: have ?? "none", via };
+        return { allow: true, level: have, sub: caller.kind === "tunnus" ? caller.sub : undefined, statusCode: 200, message: "", need, have: have ?? "none", via };
       }
       return { allow: false, level: have, statusCode: 403, message: `This needs the ${need} level`, need, have: have ?? "none", via };
     }
