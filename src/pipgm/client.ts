@@ -331,6 +331,20 @@ export class PiProgramClient {
     return this.request("POST", "/api/v1/pipgm/items/pptx", body, UPLOAD_TIMEOUT_MS);
   }
 
+  convertSlides(itemId: string) {
+    return this.request("POST", `${item(itemId)}/slides/convert`);
+  }
+
+  /** The usage log; filters (itemId, q, type, feed, from, to, minSeconds, limit, offset) go to piprogram as they are. */
+  getUsage(query?: Query) {
+    return this.request("GET", withQuery("/api/v1/pipgm/usage", query));
+  }
+
+  /** Names of the people who added items, by creator UUID. piprogram asks Tunnus and stores none. */
+  getCreatorNames() {
+    return this.request("POST", "/api/v1/pipgm/creators/names");
+  }
+
   createCanvaItem(body: unknown) {
     return this.request("POST", "/api/v1/pipgm/items/canva", body);
   }

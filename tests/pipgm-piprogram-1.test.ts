@@ -4,6 +4,9 @@ import Fastify from "fastify";
 import { registerPiPgmRoutes } from "../src/pipgm/pipgm-routes.js";
 import { PiProgramClient } from "../src/pipgm/client.js";
 import { findUiRoute } from "../src/ui/ui-listener.js";
+import { createUiForward } from "../src/ui/ui-setup.js";
+import { loadConfig } from "../src/config.js";
+import { UI_SUBJECT_HEADER } from "../src/pisound/dsp-caller.js";
 
 type Seen = { method: string; path: string; search: string; contentType: string | null; body: unknown; raw?: Buffer };
 
@@ -201,7 +204,7 @@ test("the relay gets reads, control, ftb, playlist and audio kill/stop; LAN-only
   }
   assert.ok(relay("DELETE", "/api/v1/pipgm/items/h-1"));
   // generic library: filters, type edits, active folder and a playlist from it work through the relay
-  for (const [m, u] of [["GET", "/api/v1/pipgm/items"], ["PATCH", "/api/v1/pipgm/items/h-1"], ["GET", "/api/v1/pipgm/library/active"], ["PUT", "/api/v1/pipgm/library/active/h-1"], ["DELETE", "/api/v1/pipgm/library/active/h-1"], ["POST", "/api/v1/pipgm/library/active/playlist"]] as const) {
+  for (const [m, u] of [["GET", "/api/v1/pipgm/items"], ["PATCH", "/api/v1/pipgm/items/h-1"], ["GET", "/api/v1/pipgm/usage?itemId=h-1"], ["POST", "/api/v1/pipgm/items/h-1/slides/convert"], ["POST", "/api/v1/pipgm/creators/names"], ["GET", "/api/v1/pipgm/library/active"], ["PUT", "/api/v1/pipgm/library/active/h-1"], ["DELETE", "/api/v1/pipgm/library/active/h-1"], ["POST", "/api/v1/pipgm/library/active/playlist"]] as const) {
     assert.ok(relay(m, u), `${m} ${u}`);
   }
   assert.ok(relay("DELETE", "/api/v1/pipgm/library/active"));
@@ -270,4 +273,29 @@ test("relay: playlists may be read and loaded; content, saving, reordering and g
   assert.equal(rule("PUT", "/api/v1/pipgm/playlists"), null);
   assert.equal(rule("GET", "/api/v1/pipgm/pipelines/PiPGM1/playlist/save"), null);
   assert.equal(rule("GET", "/api/v1/pipgm/pipelines/PiPGM1/playlist/order"), null);
+});
+
+test("the usage log and the slide conversion are passed on", async () => {
+  const { app, seen } = await appWith();
+  assert.equal((await app.inject({ method: "GET", url: "/api/v1/pipgm/usage?from=2026-12-24&q=enkeli" })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/pipgm/items/pptx-1/slides/convert" })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/pipgm/creators/names" })).statusCode, 200);
+  assert.deepEqual(seen.map((s) => `${s.method} ${s.path}${s.search}`), [
+    "GET /api/v1/pipgm/usage?from=2026-12-24&q=enkeli",
+    "POST /api/v1/pipgm/items/pptx-1/slides/convert",
+    "POST /api/v1/pipgm/creators/names"
+  ]);
+  await app.close();
+});
+
+test("an item added in picontrol carries the Tunnus subject of the session; a PIN session and a client header give none", async () => {
+  const { app, seen } = await appWith();
+  const forward = createUiForward(app, loadConfig({}));
+  const url = "/api/v1/pipgm/items/pptx";
+  const rule = findUiRoute("POST", url)!;
+  await forward(rule, { method: "POST", url, body: { filename: "a.pptx", creator: "someone" }, role: "lan", subject: "sub-1" });
+  await forward(rule, { method: "POST", url, body: { filename: "a.pptx", creator: "someone" }, role: "lan" });
+  await app.inject({ method: "POST", url, headers: { [UI_SUBJECT_HEADER]: "sub-2" }, payload: { filename: "a.pptx" } });
+  assert.deepEqual(seen.map((s) => (s.body as { creator?: string }).creator), ["sub-1", undefined, undefined]);
+  await app.close();
 });

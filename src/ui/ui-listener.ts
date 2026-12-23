@@ -282,6 +282,8 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "DELETE", path: "/api/v1/pipgm/items/:itemId", module: "piprogram" },
   // Generic library: filters, type/title edits, and the active folder.
   { method: "PATCH", path: "/api/v1/pipgm/items/:itemId", module: "piprogram" },
+  { method: "GET", path: "/api/v1/pipgm/usage", module: "piprogram" },
+  { method: "POST", path: "/api/v1/pipgm/creators/names", module: "piprogram" },
   { method: "GET", path: "/api/v1/pipgm/library/active", module: "piprogram" },
   { method: "PUT", path: "/api/v1/pipgm/library/active/:itemId", module: "piprogram" },
   { method: "DELETE", path: "/api/v1/pipgm/library/active/:itemId", module: "piprogram" },
@@ -291,6 +293,7 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/pipgm/items/youtube", module: "piprogram" },
   { method: "POST", path: "/api/v1/pipgm/items/media", module: "piprogram" },
   { method: "POST", path: "/api/v1/pipgm/items/pptx", module: "piprogram" },
+  { method: "POST", path: "/api/v1/pipgm/items/:itemId/slides/convert", module: "piprogram" },
   { method: "POST", path: "/api/v1/pipgm/items/canva", module: "piprogram" },
   { method: "PUT", path: "/api/v1/pipgm/items/:itemId/use-at", module: "piprogram" },
   { method: "POST", path: "/api/v1/pipgm/items/:itemId/used-on", module: "piprogram" },
@@ -725,7 +728,7 @@ export interface ForwardedResponse {
 }
 
 /** Runs an allowlisted request: in-process for gateway routes, over HTTP for upstream modules (pitube). */
-export type UiForward = (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean }) => Promise<ForwardedResponse>;
+export type UiForward = (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean; subject?: string }) => Promise<ForwardedResponse>;
 
 /** Event types the picontrol UI may receive. Transcripts, rundown, world state, perception and tracking are left out. */
 export const UI_EVENT_TYPES = ["camera", "matrix", "encoder", "atem", "youtube", "pivoice", "pivoice-activity", "pisound", "ecosystem"] as const;
@@ -965,7 +968,7 @@ export function buildUiListener(options: UiListenerOptions): FastifyInstance {
       }
       // admin: an OIDC picontrol-admin session on the LAN listener. A PIN session is never admin.
       const admin = session.role === "lan" && session.user?.isAdmin === true;
-      const forwarded = await options.forward(rule, { method: request.method as UiMethod, url: request.url, body: request.body, role: session.role, admin });
+      const forwarded = await options.forward(rule, { method: request.method as UiMethod, url: request.url, body: request.body, role: session.role, admin, ...(session.user?.sub ? { subject: session.user.sub } : {}) });
       return reply.code(forwarded.statusCode).type(forwarded.contentType).send(forwarded.body);
     }
   });

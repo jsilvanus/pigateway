@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppConfig } from "../config.js";
 import { buildUiListener, createPinAuth, withTrustedAddresses, withOidcAuth, type ForwardedResponse, type RemoteCapability, type UiEventOpen, type UiForward, type UiMethod, type UiRole, type UiRouteRule } from "./ui-listener.js";
 import { OidcVerifier, type OidcUser } from "../auth/oidc.js";
-import { UI_ADMIN_HEADER, UI_FORWARD_HEADER, UI_FORWARD_TOKEN, UI_ROLE_HEADER } from "../pisound/dsp-caller.js";
+import { UI_ADMIN_HEADER, UI_FORWARD_HEADER, UI_FORWARD_TOKEN, UI_ROLE_HEADER, UI_SUBJECT_HEADER } from "../pisound/dsp-caller.js";
 
 export interface UiListenerSpec {
   role: UiRole;
@@ -23,7 +23,7 @@ function notConfigured(module: string): ForwardedResponse {
  * never reaches the browser). pitube is an upstream service, reached over HTTP with its own token.
  */
 export function createUiForward(app: FastifyInstance, config: AppConfig): UiForward {
-  return async (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean }): Promise<ForwardedResponse> => {
+  return async (rule: UiRouteRule, request: { method: UiMethod; url: string; body: unknown; role?: UiRole; admin?: boolean; subject?: string }): Promise<ForwardedResponse> => {
     const payload = request.body === undefined ? undefined : JSON.stringify(request.body);
     if (rule.module === "pitube" && !rule.path.startsWith("/api/v1/youtube/")) {
       if (!config.pitubeApiUrl) return notConfigured("pitube");
@@ -53,6 +53,7 @@ export function createUiForward(app: FastifyInstance, config: AppConfig): UiForw
     headers[UI_FORWARD_HEADER] = UI_FORWARD_TOKEN;
     if (request.role) headers[UI_ROLE_HEADER] = request.role;
     if (request.admin) headers[UI_ADMIN_HEADER] = "1";
+    if (request.subject) headers[UI_SUBJECT_HEADER] = request.subject;
     const res = await app.inject({ method: request.method, url: request.url, headers, ...(payload !== undefined ? { payload } : {}) });
     // rawPayload keeps binary answers (frames, pictures) as bytes; a string would corrupt them.
     return { statusCode: res.statusCode, contentType: String(res.headers["content-type"] ?? JSON_TYPE), body: res.rawPayload };
