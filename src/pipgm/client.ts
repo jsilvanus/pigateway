@@ -340,6 +340,11 @@ export class PiProgramClient {
     return this.request("GET", withQuery("/api/v1/pipgm/usage", query));
   }
 
+  /** Names of the people who added items, by creator UUID. piprogram asks Tunnus and stores none. */
+  getCreatorNames() {
+    return this.request("POST", "/api/v1/pipgm/creators/names");
+  }
+
   createCanvaItem(body: unknown) {
     return this.request("POST", "/api/v1/pipgm/items/canva", body);
   }

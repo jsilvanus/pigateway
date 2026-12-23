@@ -283,6 +283,7 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   // Generic library: filters, type/title edits, and the active folder.
   { method: "PATCH", path: "/api/v1/pipgm/items/:itemId", module: "piprogram" },
   { method: "GET", path: "/api/v1/pipgm/usage", module: "piprogram" },
+  { method: "POST", path: "/api/v1/pipgm/creators/names", module: "piprogram" },
   { method: "GET", path: "/api/v1/pipgm/library/active", module: "piprogram" },
   { method: "PUT", path: "/api/v1/pipgm/library/active/:itemId", module: "piprogram" },
   { method: "DELETE", path: "/api/v1/pipgm/library/active/:itemId", module: "piprogram" },

@@ -7882,6 +7882,26 @@
         }
       }
     },
+    "/api/v1/pipgm/creators/names": {
+      "post": {
+        "operationId": "getPipgmCreatorNames",
+        "tags": [
+          "PiProgram"
+        ],
+        "summary": "Names of the people who added items, by creator UUID (from Tunnus, never stored on the Pi)",
+        "responses": {
+          "200": {
+            "description": "{ names: { <creator uuid>: <name> } }"
+          },
+          "404": {
+            "description": "Names are not configured in piprogram"
+          },
+          "503": {
+            "description": "Tunnus did not answer"
+          }
+        }
+      }
+    },
     "/api/v1/pipgm/usage": {
       "get": {
         "operationId": "getPipgmUsage",

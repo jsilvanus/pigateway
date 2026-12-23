@@ -204,7 +204,7 @@ test("the relay gets reads, control, ftb, playlist and audio kill/stop; LAN-only
   }
   assert.ok(relay("DELETE", "/api/v1/pipgm/items/h-1"));
   // generic library: filters, type edits, active folder and a playlist from it work through the relay
-  for (const [m, u] of [["GET", "/api/v1/pipgm/items"], ["PATCH", "/api/v1/pipgm/items/h-1"], ["GET", "/api/v1/pipgm/usage?itemId=h-1"], ["POST", "/api/v1/pipgm/items/h-1/slides/convert"], ["GET", "/api/v1/pipgm/library/active"], ["PUT", "/api/v1/pipgm/library/active/h-1"], ["DELETE", "/api/v1/pipgm/library/active/h-1"], ["POST", "/api/v1/pipgm/library/active/playlist"]] as const) {
+  for (const [m, u] of [["GET", "/api/v1/pipgm/items"], ["PATCH", "/api/v1/pipgm/items/h-1"], ["GET", "/api/v1/pipgm/usage?itemId=h-1"], ["POST", "/api/v1/pipgm/items/h-1/slides/convert"], ["POST", "/api/v1/pipgm/creators/names"], ["GET", "/api/v1/pipgm/library/active"], ["PUT", "/api/v1/pipgm/library/active/h-1"], ["DELETE", "/api/v1/pipgm/library/active/h-1"], ["POST", "/api/v1/pipgm/library/active/playlist"]] as const) {
     assert.ok(relay(m, u), `${m} ${u}`);
   }
   assert.ok(relay("DELETE", "/api/v1/pipgm/library/active"));
@@ -279,9 +279,11 @@ test("the usage log and the slide conversion are passed on", async () => {
   const { app, seen } = await appWith();
   assert.equal((await app.inject({ method: "GET", url: "/api/v1/pipgm/usage?from=2026-12-24&q=enkeli" })).statusCode, 200);
   assert.equal((await app.inject({ method: "POST", url: "/api/v1/pipgm/items/pptx-1/slides/convert" })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: "/api/v1/pipgm/creators/names" })).statusCode, 200);
   assert.deepEqual(seen.map((s) => `${s.method} ${s.path}${s.search}`), [
     "GET /api/v1/pipgm/usage?from=2026-12-24&q=enkeli",
-    "POST /api/v1/pipgm/items/pptx-1/slides/convert"
+    "POST /api/v1/pipgm/items/pptx-1/slides/convert",
+    "POST /api/v1/pipgm/creators/names"
   ]);
   await app.close();
 });

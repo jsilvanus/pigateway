@@ -286,6 +286,12 @@ export function registerPiPgmRoutes(app: FastifyInstance, options: { client: PiP
     return handle(() => client.getUsage(request.query), reply);
   });
 
+  // A POST, so it needs a UI session or the gateway key: names of people are not an open read.
+  app.post("/api/v1/pipgm/creators/names", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return handle(() => client.getCreatorNames(), reply);
+  });
+
   app.post("/api/v1/pipgm/items/canva", async (request, reply) => {
     return handle(() => client.createCanvaItem(withCreator(request, request.body)), reply);
   });
