@@ -1,4 +1,5 @@
 import { parseHttpTargets, type HttpTarget } from "./rules/http-targets.js";
+import { ACCESS_LEVELS, accessKeyEnvName, parseAccessEnforce, type AccessEnforce, type AccessLevel } from "./access/levels.js";
 export type RuntimeMode = "simulation" | "production";
 
 export interface AppConfig {
@@ -7,6 +8,10 @@ export interface AppConfig {
   mode: RuntimeMode;
   /** API key for mutating /api/v1 calls (PIGATEWAY_API_KEY). Unset = open (development only). */
   apiKey?: string | undefined;
+  /** Access level checks on /api/v1 (PIGATEWAY_ACCESS_ENFORCE): off (default), log, or on. */
+  accessEnforce: AccessEnforce;
+  /** One static key per access level (PIGATEWAY_KEY_<LEVEL>), for app-to-app and machine callers. */
+  accessLevelKeys: Partial<Record<AccessLevel, string>>;
   /** Clients that may skip the key, e.g. the LAN (PIGATEWAY_AUTH_ALLOWED_HOSTS, comma separated). */
   authAllowedHosts?: string[] | undefined;
   /** Browser origins allowed to call /api/v1 cross-origin (PIGATEWAY_CORS_ORIGINS). */
@@ -359,6 +364,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: validPort(env.PIGATEWAY_PORT, 3000, "PIGATEWAY_PORT"),
     mode,
     apiKey: env.PIGATEWAY_API_KEY?.trim() || undefined,
+    accessEnforce: parseAccessEnforce(env.PIGATEWAY_ACCESS_ENFORCE),
+    accessLevelKeys: Object.fromEntries(
+      ACCESS_LEVELS.map((level) => [level, env[accessKeyEnvName(level)]?.trim() || undefined]).filter((entry) => entry[1])
+    ) as Partial<Record<AccessLevel, string>>,
     authAllowedHosts: list(env.PIGATEWAY_AUTH_ALLOWED_HOSTS),
     corsOrigins: [...new Set([...(list(env.PIGATEWAY_CORS_ORIGINS) || [
       "https://keskuskirkko.riihimaenseurakunta.fi",

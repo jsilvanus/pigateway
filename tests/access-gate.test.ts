@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { FastifyRequest } from "fastify";
+import { buildApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { createAccessGate } from "../src/access/gate.js";
+import { levelAtLeast, levelFromTunnusUser, parseAccessEnforce, accessKeyEnvName } from "../src/access/levels.js";
+import { requiredAccessFor } from "../src/access/route-levels.js";
+
+const need = (method: string, url: string) => requiredAccessFor(method, url).level;
+
+test("levels: order admin > setup > operate > content-creation > view", () => {
+  assert.equal(levelAtLeast("admin", "setup"), true);
+  assert.equal(levelAtLeast("setup", "operate"), true);
+  assert.equal(levelAtLeast("operate", "content-creation"), true);
+  assert.equal(levelAtLeast("content-creation", "view"), true);
+  assert.equal(levelAtLeast("operate", "setup"), false);
+  assert.equal(levelAtLeast("view", "content-creation"), false);
+  assert.equal(levelAtLeast(undefined, "view"), false);
+});
+
+test("enforce flag: off by default, log and on accepted, anything else throws", () => {
+  assert.equal(parseAccessEnforce(undefined), "off");
+  assert.equal(parseAccessEnforce(""), "off");
+  assert.equal(parseAccessEnforce("LOG"), "log");
+  assert.equal(parseAccessEnforce("on"), "on");
+  assert.throws(() => parseAccessEnforce("yes"));
+});
+
+test("key names follow <APP>_KEY_<LEVEL>", () => {
+  assert.equal(accessKeyEnvName("operate"), "PIGATEWAY_KEY_OPERATE");
+  assert.equal(accessKeyEnvName("content-creation"), "PIGATEWAY_KEY_CONTENT_CREATION");
+});
+
+test("Tunnus groups map to a level, highest first", () => {
+  const base = { isAdmin: false, isSetup: false, isOperator: false, isCanvaOperate: false, canCanva: false, isViewer: false };
+  assert.equal(levelFromTunnusUser({ ...base, isAdmin: true, isOperator: true }), "admin");
+  assert.equal(levelFromTunnusUser({ ...base, isSetup: true, isOperator: true }), "setup");
+  assert.equal(levelFromTunnusUser({ ...base, isOperator: true }), "operate");
+  assert.equal(levelFromTunnusUser({ ...base, isCanvaOperate: true, canCanva: true }), "operate");
+  assert.equal(levelFromTunnusUser({ ...base, canCanva: true }), "content-creation");
+  assert.equal(levelFromTunnusUser({ ...base, isViewer: true }), "view");
+  assert.equal(levelFromTunnusUser(base), undefined);
+});
+
+test("routes: reads are view, unlisted writes are admin, listed writes take their level", () => {
+  assert.equal(need("GET", "/api/v1/status"), "view");
+  assert.equal(need("GET", "/api/v1/cameras/cam1?x=1"), "view");
+  assert.equal(need("POST", "/api/v1/some/new/write"), "admin");
+  assert.equal(need("DELETE", "/api/v1/unknown"), "admin");
+  assert.equal(need("POST", "/api/v1/rundown/next"), "operate");
+  assert.equal(need("POST", "/api/v1/rundown/load"), "setup");
+  assert.equal(need("POST", "/api/v1/rundown/fire/abc"), "operate");
+  assert.equal(need("POST", "/api/v1/cameras/cam1/presets/2/save"), "setup");
+  assert.equal(need("POST", "/api/v1/cameras/cam1/move"), "operate");
+  assert.equal(need("POST", "/api/v1/pipgm/items/hymn"), "content-creation");
+  assert.equal(need("PUT", "/api/v1/pipgm/publish"), "setup");
+  assert.equal(need("POST", "/api/v1/pipgm/audio/speak"), "operate");
+  assert.equal(need("PUT", "/api/v1/dsp/gate"), "setup");
+  assert.equal(need("POST", "/api/v1/mics/3/mute"), "operate");
+  assert.equal(need("GET", "/api/v1/notify/contacts"), "admin");
+  assert.equal(need("POST", "/api/v1/notify/contacts"), "admin");
+  assert.equal(need("POST", "/api/v1/notify"), "operate");
+  assert.equal(need("POST", "/api/v1/tunnus/hook"), "self");
+  assert.equal(need("OPTIONS", "/api/v1/status"), "self");
+});
+
+test("timers: create, edit and delete are setup; run and mute are operate", () => {
+  assert.equal(need("POST", "/api/v1/timers"), "setup");
+  assert.equal(need("PUT", "/api/v1/timers/t1"), "setup");
+  assert.equal(need("DELETE", "/api/v1/timers/t1"), "setup");
+  assert.equal(need("POST", "/api/v1/timers/t1/run"), "operate");
+  assert.equal(need("POST", "/api/v1/timers/mute"), "operate");
+});
+
+function fakeRequest(method: string, url: string, headers: Record<string, string> = {}, ip = "10.9.9.9"): FastifyRequest {
+  return { method, url, headers, ip } as unknown as FastifyRequest;
+}
+
+const operatorUser = { sub: "op", isAdmin: false, isOperator: true, isViewer: true, canCanva: false, isCanvaOperate: false, isSetup: false, groups: [] };
+const verifier = {
+  async verify(token: string) {
+    if (token === "ey-operator") return operatorUser;
+    if (token === "ey-viewer") return { ...operatorUser, sub: "v", isOperator: false, isViewer: true };
+    throw new Error("bad token");
+  }
+};
+
+test("gate: no token is 401, invalid token is 401, low level is 403, sufficient level passes", async () => {
+  const gate = createAccessGate({ mode: "on", apiKey: "admin-key", levelKeys: { operate: "op-key" }, verifier });
+  assert.equal((await gate.evaluate(fakeRequest("GET", "/api/v1/status"))).statusCode, 401);
+  assert.equal((await gate.evaluate(fakeRequest("GET", "/api/v1/status", { authorization: "Bearer ey-bad" }))).statusCode, 401);
+  assert.equal((await gate.evaluate(fakeRequest("GET", "/api/v1/status", { authorization: "Bearer ey-viewer" }))).allow, true);
+  const viewerSetup = await gate.evaluate(fakeRequest("POST", "/api/v1/timers", { authorization: "Bearer ey-viewer" }));
+  assert.equal(viewerSetup.statusCode, 403);
+  assert.equal(viewerSetup.need, "setup");
+  const opTimer = await gate.evaluate(fakeRequest("POST", "/api/v1/timers/t1/run", { authorization: "Bearer ey-operator" }));
+  assert.equal(opTimer.allow, true);
+  const opSetup = await gate.evaluate(fakeRequest("POST", "/api/v1/timers", { authorization: "Bearer ey-operator" }));
+  assert.equal(opSetup.statusCode, 403);
+});
+
+test("gate: API key is admin, a level key only its level, and self-checked routes pass", async () => {
+  const gate = createAccessGate({ mode: "on", apiKey: "admin-key", levelKeys: { operate: "op-key" } });
+  assert.equal((await gate.evaluate(fakeRequest("POST", "/api/v1/dsp/gate", { "x-api-key": "admin-key" }))).allow, true);
+  assert.equal((await gate.evaluate(fakeRequest("POST", "/api/v1/mics/1/mute", { authorization: "Bearer op-key" }))).allow, true);
+  assert.equal((await gate.evaluate(fakeRequest("PUT", "/api/v1/dsp/gate", { authorization: "Bearer op-key" }))).statusCode, 403);
+  assert.equal((await gate.evaluate(fakeRequest("POST", "/api/v1/tunnus/hook"))).allow, true);
+});
+
+test("gate: an allowed host passes as before (operator PC bypass stays)", async () => {
+  const gate = createAccessGate({ mode: "on", allowedHosts: ["10.9.9.*"], verifier });
+  assert.equal((await gate.evaluate(fakeRequest("POST", "/api/v1/dsp/gate", {}, "10.9.9.7"))).allow, true);
+  assert.equal((await gate.evaluate(fakeRequest("POST", "/api/v1/dsp/gate", {}, "10.1.1.7"))).statusCode, 401);
+});
+
+test("buildApp: mode off serves unauthenticated reads as before", async () => {
+  const app = buildApp(loadConfig({ PIGATEWAY_API_KEY: "k" }));
+  const res = await app.inject({ method: "GET", url: "/api/v1/status" });
+  assert.equal(res.statusCode, 200);
+  await app.close();
+});
+
+test("buildApp: mode on refuses an unauthenticated read with 401, the admin key passes", async () => {
+  const app = buildApp(loadConfig({ PIGATEWAY_API_KEY: "k", PIGATEWAY_ACCESS_ENFORCE: "on" }));
+  const refused = await app.inject({ method: "GET", url: "/api/v1/status" });
+  assert.equal(refused.statusCode, 401);
+  const ok = await app.inject({ method: "GET", url: "/api/v1/status", headers: { "x-api-key": "k" } });
+  assert.equal(ok.statusCode, 200);
+  await app.close();
+});
+
+test("buildApp: mode log serves the request it would refuse", async () => {
+  const app = buildApp(loadConfig({ PIGATEWAY_ACCESS_ENFORCE: "log" }));
+  const res = await app.inject({ method: "GET", url: "/api/v1/status" });
+  assert.equal(res.statusCode, 200);
+  await app.close();
+});

@@ -363,9 +363,10 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/timers/unmute", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/parse", module: "pitimer" },
   { method: "GET", path: "/api/v1/timers", module: "pitimer" },
-  { method: "POST", path: "/api/v1/timers", module: "pitimer" },
+  // Stopgap (piecosystem 6d): timer create, edit and delete are setup-class until the command list and level checks are live.
+  { method: "POST", path: "/api/v1/timers", module: "pitimer", setup: true },
   { method: "GET", path: "/api/v1/timers/:id", module: "pitimer" },
-  { method: "PUT", path: "/api/v1/timers/:id", module: "pitimer" },
+  { method: "PUT", path: "/api/v1/timers/:id", module: "pitimer", setup: true },
   { method: "DELETE", path: "/api/v1/timers/:id", module: "pitimer", setup: true },
   { method: "POST", path: "/api/v1/timers/:id/mute", module: "pitimer" },
   { method: "POST", path: "/api/v1/timers/:id/unmute", module: "pitimer" },

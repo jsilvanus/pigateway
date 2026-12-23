@@ -22,6 +22,10 @@ export interface OidcUser {
   isOperator: boolean;
   isViewer: boolean;
   canCanva: boolean;
+  /** Access level setup (between operate and admin): a group whose last name part is `setup`. Implies operate. */
+  isSetup?: boolean | undefined;
+  /** The Canva operate group. Implies operate for the access level; the Canva-only checks below still apply. */
+  isCanvaOperate?: boolean | undefined;
 }
 
 export interface OidcVerifierOptions {
@@ -140,10 +144,15 @@ export class OidcVerifier {
       norm.includes(OIDC_GROUPS.ADMIN.toLowerCase()) ||
       hasLevel(/^(admin)$/i);
 
+    const isSetup = !isAdmin && hasLevel(/^setup$/i);
+
     const isOperator =
       isAdmin ||
+      isSetup ||
       norm.includes(OIDC_GROUPS.OPERATOR.toLowerCase()) ||
       hasLevel(/^(operator|operate|write|director|editor)$/i);
+
+    const isCanvaOperate = norm.includes(OIDC_GROUPS.CANVA_OPERATE.toLowerCase());
 
     const isViewer =
       isOperator ||
@@ -171,7 +180,9 @@ export class OidcVerifier {
       isAdmin,
       isOperator,
       isViewer,
-      canCanva
+      canCanva,
+      isSetup,
+      isCanvaOperate
     };
   }
 
