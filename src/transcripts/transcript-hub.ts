@@ -18,6 +18,8 @@ export interface TranscriptEvent {
   receivedAt?: number;
   /** The auditor's queue and transcribe durations in ms (auditor clock; optional, additive). */
   auditorTiming?: { queueMs: number; transcribeMs: number } | null;
+  /** Client (pivoice) clock, epoch ms: when the POST holding this utterance's last sound was sent (optional). */
+  sentToAuditorMs?: number | null;
 }
 
 /** Keeps the auditor's optional timing durations when both are whole, non-negative numbers. */
@@ -40,6 +42,7 @@ export interface AuditorTranscript {
   wall_start?: unknown;
   wall_end?: unknown;
   timing?: unknown;
+  sent_to_auditor_ms?: unknown;
 }
 
 export interface IngestResult {
@@ -147,6 +150,9 @@ export class TranscriptHub {
         source: "auditor",
         receivedAt: nowMs,
         ...(auditorTimingFrom(wire.timing) ? { auditorTiming: auditorTimingFrom(wire.timing) } : {}),
+        ...(Number.isFinite(Number(wire.sent_to_auditor_ms)) && wire.sent_to_auditor_ms !== null && wire.sent_to_auditor_ms !== undefined
+          ? { sentToAuditorMs: Number(wire.sent_to_auditor_ms) }
+          : {}),
       };
       trace({ accepted: true, gatewaySeq: event.seq, epoch: this.epoch, startedAt: checked.startedAt, endedAt: checked.endedAt });
       if (dedupeKey) this.#seqBySource.set(dedupeKey, event.seq);

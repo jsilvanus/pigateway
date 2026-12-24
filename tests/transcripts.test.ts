@@ -31,6 +31,14 @@ test("hub keeps the auditor's optional timing durations and drops malformed ones
   assert.equal(bad.auditorTiming, undefined);
 });
 
+test("hub carries the client's send time for the utterance, optional", () => {
+  const hub = new TranscriptHub({ now: () => NOW });
+  const with_ = hub.ingest("s1", [wire(1, "a", { sent_to_auditor_ms: 1793203209500 })]).accepted[0];
+  assert.equal(with_.sentToAuditorMs, 1793203209500);
+  const without = hub.ingest("s1", [wire(2, "b")]).accepted[0];
+  assert.equal(without.sentToAuditorMs, undefined);
+});
+
 test("hub drops duplicates per session, reports bad entries and never throws", () => {
   const hub = new TranscriptHub({ now: () => NOW });
   hub.ingest("s1", [wire(1, "a")]);
