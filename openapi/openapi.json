@@ -12583,11 +12583,24 @@
                   "properties": {
                     "id": { "type": "string" },
                     "label": { "type": "string" },
-                    "state": { "type": "string", "enum": ["connected", "off", "unknown"] },
+                    "state": { "type": "string", "enum": ["connected", "off", "waiting", "unknown"] },
                     "configured": { "type": ["boolean", "null"] },
                     "lastSeenAt": { "type": ["string", "null"], "format": "date-time" }
                   }
-                } }
+                } },
+                "broadcast": {
+                  "type": "object",
+                  "description": "Readiness of the selected YouTube broadcast, as pitube reported it. Plain words; state unknown when pitube has not reported or the report expired.",
+                  "required": ["state", "id", "title", "startsAt", "missing", "encoder"],
+                  "properties": {
+                    "state": { "type": "string", "enum": ["none", "not_ready", "ready", "live", "ended", "unknown"] },
+                    "id": { "type": ["string", "null"] },
+                    "title": { "type": ["string", "null"] },
+                    "startsAt": { "type": ["string", "null"] },
+                    "missing": { "type": "array", "items": { "type": "string" } },
+                    "encoder": { "type": "string", "enum": ["sending", "not_sending", "unknown"] }
+                  }
+                }
               }
             } } } }
         }

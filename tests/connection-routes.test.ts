@@ -46,3 +46,48 @@ test("connections: a missing or failing source reads as unknown, never as connec
   assert.equal(by["youtube"], "unknown");
   assert.equal(items.length, 8);
 });
+
+const base = {
+  atem: () => undefined,
+  encoder: () => undefined,
+  soundweb: () => undefined,
+  pivoice: () => ({ connected: true }),
+  youtube: () => undefined,
+  cameras: () => []
+};
+const captionState = (sources: Parameters<typeof buildConnections>[0]) =>
+  buildConnections(sources).find((i) => i.id === "auditor")!.state;
+
+test("captions: a closed voice session without speech is waiting, not a fault", () => {
+  assert.equal(captionState({ ...base, auditor: () => ({ configured: true, connected: false }), voiceSession: () => ({ configured: true, session: "closed" }) }), "waiting");
+});
+
+test("captions: starting and stopping sessions are waiting too", () => {
+  for (const session of ["starting", "stopping"]) {
+    assert.equal(captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: true, session }) }), "waiting");
+  }
+});
+
+test("captions: idle to speech: the stream opens and it is connected", () => {
+  const before = captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: true, session: "closed" }) });
+  const during = captionState({ ...base, auditor: () => ({ connected: true }), voiceSession: () => ({ configured: true, session: "open" }) });
+  assert.equal(before, "waiting");
+  assert.equal(during, "connected");
+});
+
+test("captions: a stream that fails while a voice session is open is off (a fault)", () => {
+  assert.equal(captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: true, session: "open" }) }), "off");
+});
+
+test("captions: a failed session start is a fault", () => {
+  assert.equal(captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: true, session: "error" }) }), "off");
+});
+
+test("captions: an unrecognised session state reads as unknown", () => {
+  assert.equal(captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: true, session: "sideways" }) }), "unknown");
+});
+
+test("captions: without a configured voice session the auditor flag decides as before", () => {
+  assert.equal(captionState({ ...base, auditor: () => ({ connected: false }), voiceSession: () => ({ configured: false, session: "closed" }) }), "off");
+  assert.equal(captionState({ ...base, auditor: () => ({ connected: false }) }), "off");
+});

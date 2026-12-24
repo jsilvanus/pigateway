@@ -968,7 +968,12 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
     pivoice: () => pivoice.getState(),
     auditor: () => auditorSse.status(),
     youtube: () => youtube.get(),
-    cameras: () => cameraService.list()
+    cameras: () => cameraService.list(),
+    voiceSession: () => pivoiceActivity.getState(),
+    broadcast: () => {
+      const record = youtube.get();
+      return record.broadcast ? { ...record.broadcast } : undefined;
+    }
   });
   registerAgentRoutes(app, { client: piagentClient });
   registerNotifyRoutes(app, { client: pinotifyClient });

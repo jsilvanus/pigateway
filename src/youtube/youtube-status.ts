@@ -11,9 +11,22 @@ export type YoutubeLiveState = "live" | "offline" | "unknown";
 export const MIN_TTL_MS = 1000;
 export const MAX_TTL_MS = 3_600_000;
 
+export type BroadcastReadinessState = "none" | "not_ready" | "ready" | "live" | "ended" | "unknown";
+
+/** Readiness of the selected broadcast, as pitube reports it. Plain words only; no keys or URLs. */
+export interface BroadcastReadinessInput {
+  state: BroadcastReadinessState;
+  id: string | null;
+  title: string | null;
+  startsAt: string | null;
+  missing: string[];
+  encoder: "sending" | "not_sending" | "unknown";
+}
+
 export interface YoutubeStatusInput {
   state: YoutubeLiveState;
   detail?: string;
+  broadcast?: BroadcastReadinessInput;
   /** Epoch ms on the sender's clock. */
   checkedAt: number;
   ttlMs: number;
@@ -22,6 +35,30 @@ export interface YoutubeStatusInput {
 export interface YoutubeStatusRecord extends YoutubeStatusInput {
   /** Epoch ms on the gateway's clock. */
   receivedAt: number;
+}
+
+const READINESS_STATES: readonly string[] = ["none", "not_ready", "ready", "live", "ended", "unknown"];
+const ENCODER_STATES: readonly string[] = ["sending", "not_sending", "unknown"];
+
+const shortText = (value: unknown, max: number): string | null =>
+  typeof value === "string" && value.length > 0 ? value.slice(0, max) : null;
+
+/** Lenient: a broadcast summary that does not check out is dropped, never the whole status. */
+export function parseBroadcastReadiness(raw: unknown): BroadcastReadinessInput | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.state !== "string" || !READINESS_STATES.includes(o.state)) return undefined;
+  const missing = Array.isArray(o.missing)
+    ? o.missing.filter((m): m is string => typeof m === "string").slice(0, 5).map((m) => m.slice(0, 100))
+    : [];
+  return {
+    state: o.state as BroadcastReadinessState,
+    id: shortText(o.id, 100),
+    title: shortText(o.title, 200),
+    startsAt: shortText(o.startsAt, 40),
+    missing,
+    encoder: typeof o.encoder === "string" && ENCODER_STATES.includes(o.encoder) ? (o.encoder as BroadcastReadinessInput["encoder"]) : "unknown"
+  };
 }
 
 export type YoutubeStatusParse =
@@ -43,7 +80,8 @@ export function parseYoutubeStatus(body: unknown): YoutubeStatusParse {
   if (detail !== undefined && (typeof detail !== "string" || detail.length > 500)) {
     return { ok: false, message: "detail must be a string of at most 500 characters" };
   }
-  return { ok: true, value: { state, checkedAt, ttlMs, ...(detail !== undefined && { detail }) } };
+  const broadcast = parseBroadcastReadiness((body as Record<string, unknown>).broadcast);
+  return { ok: true, value: { state, checkedAt, ttlMs, ...(detail !== undefined && { detail }), ...(broadcast && { broadcast }) } };
 }
 
 export interface YoutubeStatusStoreOptions {
@@ -64,7 +102,8 @@ export class YoutubeStatusStore {
   get(): YoutubeStatusRecord {
     if (!this.record) return { state: "unknown", checkedAt: 0, ttlMs: 0, receivedAt: 0 };
     if (this.record.state !== "unknown" && this.now() >= this.record.receivedAt + this.record.ttlMs) {
-      return { ...this.record, state: "unknown", detail: "expired" };
+      const { broadcast: _expired, ...rest } = this.record;
+      return { ...rest, state: "unknown", detail: "expired" };
     }
     return this.record;
   }
