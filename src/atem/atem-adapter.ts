@@ -10,6 +10,7 @@
  */
 
 import { Atem } from "atem-connection";
+import { readOnAirDetail, type OnAirDetail } from "./atem-onair-detail.js";
 
 /** UDP control port used by atem-connection (9910; 9990 is not a control port). */
 export const DEFAULT_ATEM_PORT = 9910;
@@ -288,6 +289,12 @@ export class AtemAdapter {
       fadeToBlack: me?.fadeToBlack ?? { ...IDLE_FTB },
       downstreamKeyers: readDownstreamKeyers(this.client.state),
     };
+  }
+
+  /** Read-only on-air detail for picam's automatic power-cut check. Undefined when not connected. */
+  getOnAirDetail(): OnAirDetail | undefined {
+    if (!this.client || !this.connected) return undefined;
+    return readOnAirDetail(this.client.state, this.meIndex);
   }
 
   /** Subscribe to state changes. Returns an unsubscribe function. */

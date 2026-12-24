@@ -1,3 +1,4 @@
+import type { OnAirDetail } from "./atem-onair-detail.js";
 /**
  * HTTP routes for the Video Mixer (ATEM switcher). Reads are open to any client that may
  * call the API; writes go through the API's existing auth hook (non-GET under
@@ -53,7 +54,10 @@ export function registerAtemRoutes(
   const prefixes = ["/api/v1/switch", "/api/v1/piswitch", "/api/v1/video-mixer", "/api/v1/atem"] as const;
 
   for (const prefix of prefixes) {
-    app.get(prefix, async (): Promise<AtemAdapterState> => atem.getState());
+    app.get(prefix, async (): Promise<AtemAdapterState & { onAirDetail?: OnAirDetail | undefined }> => ({
+      ...atem.getState(),
+      onAirDetail: atem.getOnAirDetail(),
+    }));
 
     app.put<{ Body: { input?: unknown } }>(`${prefix}/program`, async (request, reply) => {
       const input = parseInput(request.body?.input, maxInput);
