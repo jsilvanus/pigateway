@@ -12583,7 +12583,7 @@
                   "properties": {
                     "id": { "type": "string" },
                     "label": { "type": "string" },
-                    "state": { "type": "string", "enum": ["connected", "off", "unknown"] },
+                    "state": { "type": "string", "enum": ["connected", "off", "waiting", "unknown"] },
                     "configured": { "type": ["boolean", "null"] },
                     "lastSeenAt": { "type": ["string", "null"], "format": "date-time" }
                   }

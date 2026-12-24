@@ -1,16 +1,18 @@
 /**
  * GET /api/v1/connections: a small, read-only snapshot of connection states that pigateway already holds in memory.
  *
- * Built for the operator alert box (through pinotify). Each item is "connected", "off" or "unknown":
+ * Built for the operator alert box (through pinotify). Each item is "connected", "off", "waiting" or "unknown":
  *   connected - the device or link is up now, by the state pigateway holds
  *   off       - pigateway holds a state and it is not connected (for example the AV rack is switched off)
+ *   waiting   - nothing is wrong and nothing is expected yet: the caption stream is closed on purpose because there
+ *               has been no speech (pigateway closes it after the idle time and opens it again on speech)
  *   unknown   - pigateway holds no state for it
  * Nothing is polled and nothing is fanned out to other apps for this request. A state that would need a call to
  * another app is reported as unknown. `lastSeenAt` is given only where pigateway already keeps that time.
  */
 import type { FastifyInstance } from "fastify";
 
-export type ConnectionState = "connected" | "off" | "unknown";
+export type ConnectionState = "connected" | "off" | "waiting" | "unknown";
 
 export interface ConnectionItem {
   id: string;
@@ -30,9 +32,35 @@ export interface ConnectionSources {
   auditor: () => { configured?: boolean; connected: boolean; lastEventAt?: string | null } | undefined;
   youtube: () => { state?: string } | undefined;
   cameras: () => Array<{ id: string; connection: string }>;
+  /** The PiVoice session record that decides when the caption stream should be open (in memory, no call). */
+  voiceSession?: () => { configured: boolean; session: string } | undefined;
 }
 
 const flag = (connected: boolean | undefined): ConnectionState => (connected === undefined ? "unknown" : connected ? "connected" : "off");
+
+/**
+ * The auditor (caption stream) state. While PiVoice has no open session, the stream is closed on purpose, so
+ * "waiting" is not a fault. An open session needs a live stream; a failed session start is a fault.
+ */
+export function auditorState(
+  auditor: { connected: boolean } | undefined,
+  voice: { configured: boolean; session: string } | undefined
+): ConnectionState {
+  const connected = flag(auditor?.connected);
+  if (!voice?.configured) return connected;
+  switch (voice.session) {
+    case "closed":
+    case "stopping":
+    case "starting":
+      return "waiting";
+    case "open":
+      return connected;
+    case "error":
+      return "off";
+    default:
+      return "unknown";
+  }
+}
 
 /** Builds the items from the in-memory sources. A source that is missing or throws reads as unknown. */
 export function buildConnections(sources: ConnectionSources): ConnectionItem[] {
@@ -56,6 +84,7 @@ export function buildConnections(sources: ConnectionSources): ConnectionItem[] {
   const soundweb = safe(sources.soundweb);
   const pivoice = safe(sources.pivoice);
   const auditor = safe(sources.auditor);
+  const voice = sources.voiceSession ? safe(sources.voiceSession) : undefined;
   const youtube = safe(sources.youtube);
   const cameras = safe(sources.cameras) ?? [];
   const camera = (id: string): ConnectionItem => {
@@ -72,7 +101,7 @@ export function buildConnections(sources: ConnectionSources): ConnectionItem[] {
     camera("cam1"),
     camera("cam2"),
     item("pivoice", "Voice (pivoice)", flag(pivoice?.connected), null, pivoice?.lastSeenAt ?? null),
-    item("auditor", "Auditor (captions)", flag(auditor?.connected), auditor?.configured ?? null, auditor?.lastEventAt ?? null),
+    item("auditor", "Auditor (captions)", auditorState(auditor, voice), auditor?.configured ?? null, auditor?.lastEventAt ?? null),
     // YouTube reports the broadcast state, not a link. A known, non-error state counts as connected here.
     item(
       "youtube",
