@@ -14,6 +14,20 @@ export interface TranscriptEvent {
   source: "auditor";
   /** The auditor's own sequence number for this transcript (null when it sent none). */
   auditorSeq: number | null;
+  /** Epoch ms when pigateway took this transcript in (pigateway clock; optional, additive). */
+  receivedAt?: number;
+  /** The auditor's queue and transcribe durations in ms (auditor clock; optional, additive). */
+  auditorTiming?: { queueMs: number; transcribeMs: number } | null;
+}
+
+/** Keeps the auditor's optional timing durations when both are whole, non-negative numbers. */
+function auditorTimingFrom(raw: unknown): { queueMs: number; transcribeMs: number } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Record<string, unknown>;
+  const queueMs = Number(t.queue_ms);
+  const transcribeMs = Number(t.transcribe_ms);
+  if (!Number.isFinite(queueMs) || !Number.isFinite(transcribeMs) || queueMs < 0 || transcribeMs < 0) return null;
+  return { queueMs: Math.round(queueMs), transcribeMs: Math.round(transcribeMs) };
 }
 
 export type TranscriptVia = "push" | "sse";
@@ -25,6 +39,7 @@ export interface AuditorTranscript {
   language?: unknown;
   wall_start?: unknown;
   wall_end?: unknown;
+  timing?: unknown;
 }
 
 export interface IngestResult {
@@ -123,7 +138,16 @@ export class TranscriptHub {
         return;
       }
       if (dedupeKey) this.#remember(dedupeKey);
-      const event: TranscriptEvent = { epoch: this.epoch, seq: ++this.#seq, session, ...checked, auditorSeq, source: "auditor" };
+      const event: TranscriptEvent = {
+        epoch: this.epoch,
+        seq: ++this.#seq,
+        session,
+        ...checked,
+        auditorSeq,
+        source: "auditor",
+        receivedAt: nowMs,
+        ...(auditorTimingFrom(wire.timing) ? { auditorTiming: auditorTimingFrom(wire.timing) } : {}),
+      };
       trace({ accepted: true, gatewaySeq: event.seq, epoch: this.epoch, startedAt: checked.startedAt, endedAt: checked.endedAt });
       if (dedupeKey) this.#seqBySource.set(dedupeKey, event.seq);
       this.#ring.push(event);
