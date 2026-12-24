@@ -72,6 +72,7 @@ import { PiPoeClient } from "./pipoe/client.js";
 import { registerPoeRoutes } from "./pipoe/poe-routes.js";
 import { PiStorageClient } from "./storage/client.js";
 import { registerStorageRoutes } from "./storage/storage-routes.js";
+import { registerConnectionRoutes } from "./connections/connection-routes.js";
 import { PiAgentClient } from "./piagent/client.js";
 import { registerAgentRoutes } from "./piagent/agent-routes.js";
 import { PiNotifyClient } from "./notify/client.js";
@@ -960,6 +961,15 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerDesignerRoutes(app, { client: pidesignerClient });
   registerPoeRoutes(app, { client: pipoeClient });
   registerStorageRoutes(app, { client: pistorageClient });
+  registerConnectionRoutes(app, {
+    atem: () => atem.getState(),
+    encoder: () => effectiveEncoderState(),
+    soundweb: () => pisound.getState(),
+    pivoice: () => pivoice.getState(),
+    auditor: () => auditorSse.status(),
+    youtube: () => youtube.get(),
+    cameras: () => cameraService.list()
+  });
   registerAgentRoutes(app, { client: piagentClient });
   registerNotifyRoutes(app, { client: pinotifyClient });
   registerTimerRoutes(app, { client: pitimerClient });

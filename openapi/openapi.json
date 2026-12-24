@@ -12564,6 +12564,35 @@
         }
       }
     },
+    "/api/v1/connections": {
+      "get": {
+        "operationId": "getConnections",
+        "tags": ["Gateway"],
+        "summary": "Connection states already held in memory: connected, off or unknown (view). Read only; nothing is polled.",
+        "responses": {
+          "200": {
+            "description": "Items with id, label, state, configured and lastSeenAt",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "properties": {
+                "service": { "type": "string", "enum": ["pigateway"] },
+                "at": { "type": "string", "format": "date-time" },
+                "items": { "type": "array", "items": {
+                  "type": "object",
+                  "required": ["id", "label", "state", "configured", "lastSeenAt"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "label": { "type": "string" },
+                    "state": { "type": "string", "enum": ["connected", "off", "unknown"] },
+                    "configured": { "type": ["boolean", "null"] },
+                    "lastSeenAt": { "type": ["string", "null"], "format": "date-time" }
+                  }
+                } }
+              }
+            } } } }
+        }
+      }
+    },
     "/api/v1/status": {
       "get": {
         "operationId": "getStatus",

@@ -362,6 +362,7 @@ export const ROUTE_LEVELS: readonly RouteLevelRule[] = [
   R("GET", "/api/v1/spatial/zones", "view"),
   R("GET", "/api/v1/spatial/zones/:zoneId", "view"),
   R("GET", "/api/v1/status", "view"),
+  R("GET", "/api/v1/connections", "view"),
   R("GET", "/api/v1/storage/objects", "view"),
   R("GET", "/api/v1/storage/objects/:key", "view"),
   R("GET", "/api/v1/storage/rundowns", "view"),
