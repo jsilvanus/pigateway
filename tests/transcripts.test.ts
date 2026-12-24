@@ -18,8 +18,17 @@ test("hub normalises auditor transcripts to epoch-ms audio times and numbers the
   assert.equal(result.accepted.length, 1);
   assert.deepEqual(result.accepted[0], {
     epoch: "e1", seq: 1, session: "s1", language: "fi", text: "Herra olkoon",
-    startedAt: Date.parse("2026-10-28T16:00:00.000Z"), endedAt: Date.parse("2026-10-28T16:00:02.500Z"), source: "auditor", auditorSeq: 1
+    startedAt: Date.parse("2026-10-28T16:00:00.000Z"), endedAt: Date.parse("2026-10-28T16:00:02.500Z"), source: "auditor", auditorSeq: 1,
+    receivedAt: NOW
   });
+});
+
+test("hub keeps the auditor's optional timing durations and drops malformed ones", () => {
+  const hub = new TranscriptHub({ now: () => NOW });
+  const ok = hub.ingest("s1", [wire(1, "a", { timing: { queue_ms: 120.4, transcribe_ms: 830 } })]).accepted[0];
+  assert.deepEqual(ok.auditorTiming, { queueMs: 120, transcribeMs: 830 });
+  const bad = hub.ingest("s1", [wire(2, "b", { timing: { queue_ms: -1, transcribe_ms: 5 } })]).accepted[0];
+  assert.equal(bad.auditorTiming, undefined);
 });
 
 test("hub drops duplicates per session, reports bad entries and never throws", () => {
