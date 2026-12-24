@@ -24,6 +24,20 @@ export interface ConnectionItem {
   lastSeenAt: string | null;
 }
 
+/** Readiness of the selected broadcast, for the box's one line. "unknown" when pitube has not reported one. */
+export interface BroadcastLine {
+  state: "none" | "not_ready" | "ready" | "live" | "ended" | "unknown";
+  id: string | null;
+  title: string | null;
+  startsAt: string | null;
+  missing: string[];
+  encoder: "sending" | "not_sending" | "unknown";
+}
+
+export function buildBroadcastLine(raw: BroadcastLine | undefined): BroadcastLine {
+  return raw ?? { state: "unknown", id: null, title: null, startsAt: null, missing: [], encoder: "unknown" };
+}
+
 export interface ConnectionSources {
   atem: () => { configured?: boolean; connected: boolean } | undefined;
   encoder: () => { configured?: boolean; connected: boolean } | undefined;
@@ -32,6 +46,8 @@ export interface ConnectionSources {
   auditor: () => { configured?: boolean; connected: boolean; lastEventAt?: string | null } | undefined;
   youtube: () => { state?: string } | undefined;
   cameras: () => Array<{ id: string; connection: string }>;
+  /** The selected YouTube broadcast's readiness, as pitube reported it (in memory, no call). */
+  broadcast?: () => BroadcastLine | undefined;
   /** The PiVoice session record that decides when the caption stream should be open (in memory, no call). */
   voiceSession?: () => { configured: boolean; session: string } | undefined;
 }
@@ -112,10 +128,19 @@ export function buildConnections(sources: ConnectionSources): ConnectionItem[] {
   ];
 }
 
+const safe = <T,>(fn: (() => T | undefined) | undefined): T | undefined => {
+  try {
+    return fn?.();
+  } catch {
+    return undefined;
+  }
+};
+
 export function registerConnectionRoutes(app: FastifyInstance, sources: ConnectionSources): void {
   app.get("/api/v1/connections", async () => ({
     service: "pigateway",
     at: new Date().toISOString(),
-    items: buildConnections(sources)
+    items: buildConnections(sources),
+    broadcast: buildBroadcastLine(safe(sources.broadcast))
   }));
 }
