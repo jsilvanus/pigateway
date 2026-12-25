@@ -974,6 +974,15 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
       : undefined,
     intervalMs: config.faultPollMs,
     logger: app.log,
+    readCaptionSend: () => {
+      const record = youtube.get();
+      const stream = auditorSse.status();
+      return {
+        captionSend: record.captionSend,
+        live: record.state === "live" || record.broadcast?.state === "live",
+        lastTranscriptAt: stream.lastEventAt ? Date.parse(stream.lastEventAt) : null,
+      };
+    },
     readCaptions: () => {
       const stream = auditorSse.status();
       const voice = pivoice.getState();
