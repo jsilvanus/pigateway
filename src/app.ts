@@ -974,6 +974,18 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
       : undefined,
     intervalMs: config.faultPollMs,
     logger: app.log,
+    readCaptions: () => {
+      const stream = auditorSse.status();
+      const voice = pivoice.getState();
+      const speechNow = voice.connected && !voice.stale && voice.capture.state === "running" && voice.classification === "speech";
+      return {
+        configured: stream.configured,
+        sessionOpen: pivoiceActivity.getState().session === "open",
+        speechNow,
+        streamConnected: stream.connected,
+        lastTranscriptAt: stream.lastEventAt ? Date.parse(stream.lastEventAt) : null,
+      };
+    },
   });
   faultPoller.start();
   app.addHook("onClose", async () => faultPoller.stop());

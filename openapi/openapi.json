@@ -12606,6 +12606,7 @@
                   "description": "Camera freezes (picam) and timer results (pitimer), read by pigateway on a timer. pinotify turns them into operator alerts. Null until the first read.",
                   "properties": {
                     "checkedAt": { "type": ["string", "null"], "format": "date-time" },
+                    "captions": { "type": "object", "description": "Caption failure during speech: failing only with speech heard, the session open and the Auditor stream down or silent for 90 s. Waiting when the session is closed or nothing is said.", "properties": { "state": { "type": "string", "enum": ["ok", "failing", "waiting", "unknown"] }, "reason": { "type": ["string", "null"], "enum": ["stream_down", "no_transcripts", null] }, "since": { "type": ["number", "null"] } } },
                     "cameras": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "state": { "type": "string", "enum": ["ok", "degraded", "frozen", "unknown"] } } } },
                     "timers": { "type": "object", "properties": {
                       "latest": { "type": "array", "items": { "type": "object" }, "description": "Latest run result per timer (ok or failed, runId, finishedAt, short reason, oneTime)." },
