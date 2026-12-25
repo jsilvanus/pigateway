@@ -1,3 +1,4 @@
+import type { CaptionSendInput } from "./caption-send-watch.js";
 /**
  * YouTube live status, written by pitube (the only YouTube connection) and read by
  * everything else, e.g. pitally. The gateway never talks to YouTube itself.
@@ -27,6 +28,8 @@ export interface YoutubeStatusInput {
   state: YoutubeLiveState;
   detail?: string;
   broadcast?: BroadcastReadinessInput;
+  /** Whether captions reach YouTube, from pitube's own POST results (see caption-send-watch.ts). */
+  captionSend?: CaptionSendInput;
   /** Epoch ms on the sender's clock. */
   checkedAt: number;
   ttlMs: number;
@@ -61,6 +64,25 @@ export function parseBroadcastReadiness(raw: unknown): BroadcastReadinessInput |
   };
 }
 
+/** Lenient: caption send figures that do not check out are dropped, never the whole status. */
+export function parseCaptionSend(raw: unknown): CaptionSendInput | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  const count = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  const time = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+  const accepted = count(o.accepted);
+  const failures = count(o.consecutiveFailures);
+  if (accepted === null || failures === null) return undefined;
+  return {
+    accepted,
+    consecutiveFailures: failures,
+    lastOkAt: time(o.lastOkAt),
+    lastFailAt: time(o.lastFailAt),
+    lastStatusCode: typeof o.lastStatusCode === "number" ? o.lastStatusCode : null,
+    lastError: shortText(o.lastError, 160),
+  };
+}
+
 export type YoutubeStatusParse =
   | { ok: true; value: YoutubeStatusInput }
   | { ok: false; message: string };
@@ -81,7 +103,11 @@ export function parseYoutubeStatus(body: unknown): YoutubeStatusParse {
     return { ok: false, message: "detail must be a string of at most 500 characters" };
   }
   const broadcast = parseBroadcastReadiness((body as Record<string, unknown>).broadcast);
-  return { ok: true, value: { state, checkedAt, ttlMs, ...(detail !== undefined && { detail }), ...(broadcast && { broadcast }) } };
+  const captionSend = parseCaptionSend((body as Record<string, unknown>).captionSend);
+  return {
+    ok: true,
+    value: { state, checkedAt, ttlMs, ...(detail !== undefined && { detail }), ...(broadcast && { broadcast }), ...(captionSend && { captionSend }) },
+  };
 }
 
 export interface YoutubeStatusStoreOptions {
@@ -102,7 +128,7 @@ export class YoutubeStatusStore {
   get(): YoutubeStatusRecord {
     if (!this.record) return { state: "unknown", checkedAt: 0, ttlMs: 0, receivedAt: 0 };
     if (this.record.state !== "unknown" && this.now() >= this.record.receivedAt + this.record.ttlMs) {
-      const { broadcast: _expired, ...rest } = this.record;
+      const { broadcast: _expired, captionSend: _expiredSend, ...rest } = this.record;
       return { ...rest, state: "unknown", detail: "expired" };
     }
     return this.record;

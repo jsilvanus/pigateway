@@ -9,6 +9,7 @@
  */
 
 import { CaptionWatch, type CaptionStatus, type CaptionWatchInput } from "../transcripts/caption-watch.js";
+import { CaptionSendWatch, type CaptionSendReading, type CaptionSendStatus } from "../youtube/caption-send-watch.js";
 
 export type CameraFaultState = "ok" | "degraded" | "frozen" | "unknown";
 
@@ -35,12 +36,16 @@ export interface FaultSnapshot {
   cameras: CameraFault[];
   /** Caption failure during speech (see transcripts/caption-watch.ts). */
   captions: CaptionStatus;
+  /** Captions that do not reach YouTube (see youtube/caption-send-watch.ts). */
+  captionSend: CaptionSendStatus;
   timers: { latest: TimerResult[]; failures: TimerFailure[] };
   /** True when the last poll of picam or pitimer failed, so their states are not current. */
   stale: { cameras: boolean; timers: boolean };
 }
 
 export interface FaultPollerOptions {
+  /** Reads what the caption send watch needs (in memory, no call). */
+  readCaptionSend?: (() => CaptionSendReading) | undefined;
   /** Reads what the caption watch needs (in memory, no call). Undefined means captions stay "unknown". */
   readCaptions?: (() => CaptionWatchInput) | undefined;
   /** Camera ids to read from picam (cam1, cam2, ...). Empty means no camera faults. */
@@ -69,10 +74,12 @@ export class FaultPoller {
     cameras: [],
     timers: { latest: [], failures: [] },
     captions: { state: "unknown", reason: null, since: null },
+    captionSend: { state: "unknown", reason: null, consecutiveFailures: 0, lastError: null, since: null },
     stale: { cameras: false, timers: false },
   };
   readonly #history: TimerResult[] = [];
   readonly #captions = new CaptionWatch();
+  readonly #sendWatch = new CaptionSendWatch();
 
   constructor(options: FaultPollerOptions) {
     this.#opts = options;
@@ -107,6 +114,7 @@ export class FaultPoller {
         checkedAt,
         cameras: cameras.faults,
         captions: this.#readCaptions(),
+        captionSend: this.#readCaptionSend(),
         timers: { latest: timers.latest, failures: this.#failures() },
         stale: { cameras: cameras.stale, timers: timers.stale },
       };
@@ -114,6 +122,12 @@ export class FaultPoller {
       this.#running = false;
     }
     return this.#snapshot;
+  }
+
+  #readCaptionSend(): CaptionSendStatus {
+    const read = this.#opts.readCaptionSend;
+    if (!read) return { state: "unknown", reason: null, consecutiveFailures: 0, lastError: null, since: null };
+    return this.#sendWatch.observe(this.#now(), read());
   }
 
   #readCaptions(): CaptionStatus {
