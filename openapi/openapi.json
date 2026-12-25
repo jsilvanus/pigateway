@@ -12607,6 +12607,7 @@
                   "properties": {
                     "checkedAt": { "type": ["string", "null"], "format": "date-time" },
                     "captions": { "type": "object", "description": "Caption failure during speech: failing only with speech heard, the session open and the Auditor stream down or silent for 90 s. Waiting when the session is closed or nothing is said.", "properties": { "state": { "type": "string", "enum": ["ok", "failing", "waiting", "unknown"] }, "reason": { "type": ["string", "null"], "enum": ["stream_down", "no_transcripts", null] }, "since": { "type": ["number", "null"] } } },
+                    "captionSend": { "type": "object", "description": "Captions that do not reach YouTube, from pitube's own POST results. Failing after three refused in a row, or none accepted for 120 s while live with transcripts coming. Waiting when the broadcast is not live. Unknown when pitube sends no report.", "properties": { "state": { "type": "string", "enum": ["ok", "failing", "waiting", "unknown"] }, "reason": { "type": ["string", "null"], "enum": ["rejected", "no_accepted_caption", null] }, "consecutiveFailures": { "type": "integer" }, "lastError": { "type": ["string", "null"] }, "since": { "type": ["number", "null"] } } },
                     "cameras": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "state": { "type": "string", "enum": ["ok", "degraded", "frozen", "unknown"] } } } },
                     "timers": { "type": "object", "properties": {
                       "latest": { "type": "array", "items": { "type": "object" }, "description": "Latest run result per timer (ok or failed, runId, finishedAt, short reason, oneTime)." },
@@ -14111,6 +14112,8 @@
                     "type": "string",
                     "maxLength": 500
                   },
+                  "broadcast": { "type": "object", "description": "Readiness of the selected YouTube broadcast, from pitube's status (no new YouTube calls). Plain words only.", "properties": { "state": { "type": "string", "enum": ["none", "not_ready", "ready", "live", "ended", "unknown"] }, "id": { "type": ["string", "null"] }, "title": { "type": ["string", "null"] }, "startsAt": { "type": ["string", "null"] }, "missing": { "type": "array", "items": { "type": "string" } }, "encoder": { "type": "string", "enum": ["sending", "not_sending", "unknown"] } } },
+                  "captionSend": { "type": "object", "description": "Whether captions reach YouTube, from pitube's own caption POST results. Optional: older pitube sends none.", "required": ["accepted", "consecutiveFailures"], "properties": { "accepted": { "type": "integer", "minimum": 0 }, "consecutiveFailures": { "type": "integer", "minimum": 0 }, "lastOkAt": { "type": ["number", "null"] }, "lastFailAt": { "type": ["number", "null"] }, "lastStatusCode": { "type": ["integer", "null"] }, "lastError": { "type": ["string", "null"], "maxLength": 160 } } },
                   "checkedAt": {
                     "type": "integer",
                     "description": "Epoch ms on the sender's clock"
