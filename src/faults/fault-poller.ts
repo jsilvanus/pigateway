@@ -8,6 +8,8 @@
  * sanitises them). Nothing here is sent anywhere: pinotify reads the snapshot on its own poll.
  */
 
+import { CaptionWatch, type CaptionStatus, type CaptionWatchInput } from "../transcripts/caption-watch.js";
+
 export type CameraFaultState = "ok" | "degraded" | "frozen" | "unknown";
 
 export interface CameraFault {
@@ -31,12 +33,16 @@ export type TimerFailure = TimerResult & { result: "failed" };
 export interface FaultSnapshot {
   checkedAt: string | null;
   cameras: CameraFault[];
+  /** Caption failure during speech (see transcripts/caption-watch.ts). */
+  captions: CaptionStatus;
   timers: { latest: TimerResult[]; failures: TimerFailure[] };
   /** True when the last poll of picam or pitimer failed, so their states are not current. */
   stale: { cameras: boolean; timers: boolean };
 }
 
 export interface FaultPollerOptions {
+  /** Reads what the caption watch needs (in memory, no call). Undefined means captions stay "unknown". */
+  readCaptions?: (() => CaptionWatchInput) | undefined;
   /** Camera ids to read from picam (cam1, cam2, ...). Empty means no camera faults. */
   cameraIds: string[];
   picamApiUrl?: string | undefined;
@@ -62,9 +68,11 @@ export class FaultPoller {
     checkedAt: null,
     cameras: [],
     timers: { latest: [], failures: [] },
+    captions: { state: "unknown", reason: null, since: null },
     stale: { cameras: false, timers: false },
   };
   readonly #history: TimerResult[] = [];
+  readonly #captions = new CaptionWatch();
 
   constructor(options: FaultPollerOptions) {
     this.#opts = options;
@@ -98,6 +106,7 @@ export class FaultPoller {
       this.#snapshot = {
         checkedAt,
         cameras: cameras.faults,
+        captions: this.#readCaptions(),
         timers: { latest: timers.latest, failures: this.#failures() },
         stale: { cameras: cameras.stale, timers: timers.stale },
       };
@@ -105,6 +114,12 @@ export class FaultPoller {
       this.#running = false;
     }
     return this.#snapshot;
+  }
+
+  #readCaptions(): CaptionStatus {
+    const read = this.#opts.readCaptions;
+    if (!read) return { state: "unknown", reason: null, since: null };
+    return this.#captions.observe(this.#now(), read());
   }
 
   async #readCameras(): Promise<{ faults: CameraFault[]; stale: boolean }> {
