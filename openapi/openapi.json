@@ -12600,6 +12600,18 @@
                     "missing": { "type": "array", "items": { "type": "string" } },
                     "encoder": { "type": "string", "enum": ["sending", "not_sending", "unknown"] }
                   }
+                },
+                "faults": {
+                  "type": ["object", "null"],
+                  "description": "Camera freezes (picam) and timer results (pitimer), read by pigateway on a timer. pinotify turns them into operator alerts. Null until the first read.",
+                  "properties": {
+                    "checkedAt": { "type": ["string", "null"], "format": "date-time" },
+                    "cameras": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "state": { "type": "string", "enum": ["ok", "degraded", "frozen", "unknown"] } } } },
+                    "timers": { "type": "object", "properties": {
+                      "latest": { "type": "array", "items": { "type": "object" }, "description": "Latest run result per timer (ok or failed, runId, finishedAt, short reason, oneTime)." },
+                      "failures": { "type": "array", "items": { "type": "object" }, "description": "Recent failed runs by runId, oldest first, so a failure between two reads is not lost." } } },
+                    "stale": { "type": "object", "properties": { "cameras": { "type": "boolean" }, "timers": { "type": "boolean" } } }
+                  }
                 }
               }
             } } } }

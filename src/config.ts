@@ -194,6 +194,8 @@ export interface AppConfig {
   freedForwardTargets?: Array<{ host: string; port: number }> | undefined;
   /** picam standalone controller service URL (PIGATEWAY_PICAM_API_URL). */
   picamApiUrl?: string | undefined;
+  /** How often pigateway reads picam freezes and pitimer results for pinotify (PIGATEWAY_FAULT_POLL_MS, min 5000). */
+  faultPollMs: number;
   /** piencoder multi-unit hardware encoder service URL (PIGATEWAY_PIENCODER_API_URL). */
   piencoderApiUrl?: string | undefined;
   /** piembed vector embedding & semantic cue matching service URL (PIGATEWAY_PIEMBED_API_URL). */
@@ -517,6 +519,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.PIGATEWAY_FREED_FORWARD_TARGETS ?? (mode === "production" ? "127.0.0.1:40001" : undefined)
     ),
     picamApiUrl: urlWithScheme(env.PIGATEWAY_PICAM_API_URL, "PIGATEWAY_PICAM_API_URL", ["http:", "https:"]),
+    faultPollMs: Math.max(5000, Number.parseInt(env.PIGATEWAY_FAULT_POLL_MS ?? "10000", 10) || 10000),
     piencoderApiUrl: urlWithScheme(env.PIGATEWAY_PIENCODER_API_URL, "PIGATEWAY_PIENCODER_API_URL", ["http:", "https:"]),
     piembedApiUrl: urlWithScheme(env.PIGATEWAY_PIEMBED_API_URL, "PIGATEWAY_PIEMBED_API_URL", ["http:", "https:"]),
     amxMasterHost: env.PIGATEWAY_AMX_MASTER_HOST?.trim() || undefined,

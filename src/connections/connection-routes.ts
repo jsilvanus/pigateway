@@ -11,6 +11,7 @@
  * another app is reported as unknown. `lastSeenAt` is given only where pigateway already keeps that time.
  */
 import type { FastifyInstance } from "fastify";
+import type { FaultSnapshot } from "../faults/fault-poller.js";
 
 export type ConnectionState = "connected" | "off" | "waiting" | "unknown";
 
@@ -48,6 +49,8 @@ export interface ConnectionSources {
   cameras: () => Array<{ id: string; connection: string }>;
   /** The selected YouTube broadcast's readiness, as pitube reported it (in memory, no call). */
   broadcast?: () => BroadcastLine | undefined;
+  /** Camera freezes (picam) and timer results (pitimer), as last read by the fault poller (in memory, no call). */
+  faults?: () => FaultSnapshot | undefined;
   /** The PiVoice session record that decides when the caption stream should be open (in memory, no call). */
   voiceSession?: () => { configured: boolean; session: string } | undefined;
 }
@@ -141,6 +144,7 @@ export function registerConnectionRoutes(app: FastifyInstance, sources: Connecti
     service: "pigateway",
     at: new Date().toISOString(),
     items: buildConnections(sources),
-    broadcast: buildBroadcastLine(safe(sources.broadcast))
+    broadcast: buildBroadcastLine(safe(sources.broadcast)),
+    faults: safe(sources.faults) ?? null
   }));
 }
