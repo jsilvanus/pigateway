@@ -73,6 +73,7 @@ import { registerPoeRoutes } from "./pipoe/poe-routes.js";
 import { PiStorageClient } from "./storage/client.js";
 import { registerStorageRoutes } from "./storage/storage-routes.js";
 import { registerConnectionRoutes } from "./connections/connection-routes.js";
+import { FaultPoller } from "./faults/fault-poller.js";
 import { PiAgentClient } from "./piagent/client.js";
 import { registerAgentRoutes } from "./piagent/agent-routes.js";
 import { PiNotifyClient } from "./notify/client.js";
@@ -961,7 +962,23 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
   registerDesignerRoutes(app, { client: pidesignerClient });
   registerPoeRoutes(app, { client: pipoeClient });
   registerStorageRoutes(app, { client: pistorageClient });
+  // Camera freezes and timer results for pinotify's alerts. Read on a timer, never per request.
+  const faultPoller = new FaultPoller({
+    cameraIds: ["cam1", "cam2"],
+    picamApiUrl: config.picamApiUrl,
+    readTimerResults: pitimerClient.configured()
+      ? async () => {
+          const body = await pitimerClient.request<{ results?: unknown[] }>("GET", "/api/v1/timers/last-results");
+          return (body.results ?? []) as import("./faults/fault-poller.js").TimerResult[];
+        }
+      : undefined,
+    intervalMs: config.faultPollMs,
+    logger: app.log,
+  });
+  faultPoller.start();
+  app.addHook("onClose", async () => faultPoller.stop());
   registerConnectionRoutes(app, {
+    faults: () => faultPoller.snapshot(),
     atem: () => atem.getState(),
     encoder: () => effectiveEncoderState(),
     soundweb: () => pisound.getState(),
