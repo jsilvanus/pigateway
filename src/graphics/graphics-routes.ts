@@ -91,7 +91,15 @@ export function registerGraphicsRoutes(app: FastifyInstance, options: { client: 
     return handle(() => client.listAssets(request.query), reply);
   });
 
+  // The asset's bytes, so a browser can show it (PiGraphics answers the same way).
   app.get<{ Params: { id: string } }>("/api/v1/graphics/assets/:id", async (request, reply) => {
+    return handle(async () => {
+      const file = await client.getAssetFile(request.params.id);
+      return reply.type(file.contentType).header("cache-control", "private, max-age=300").send(file.body);
+    }, reply);
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/graphics/assets/:id/meta", async (request, reply) => {
     return handle(() => client.getAsset(request.params.id), reply);
   });
 

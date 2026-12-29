@@ -150,7 +150,35 @@ export class PiGraphicsClient {
   }
 
   getAsset(id: string) {
-    return this.request("GET", `/api/v1/graphics/assets/${encodeURIComponent(id)}`);
+    return this.request("GET", `/api/v1/graphics/assets/${encodeURIComponent(id)}/meta`);
+  }
+
+  /** The asset's own bytes (an image), passed through unchanged. Used as an <img> source. */
+  async getAssetFile(id: string): Promise<{ body: Buffer; contentType: string }> {
+    if (!this.#baseUrl) {
+      throw Object.assign(new Error("PiGraphics is not configured"), { statusCode: 503, code: "GRAPHICS_NOT_CONFIGURED" });
+    }
+    const url = `${this.#baseUrl}/api/v1/graphics/assets/${encodeURIComponent(id)}`;
+    let res: Response;
+    try {
+      res = await this.#fetch(url, {
+        method: "GET",
+        headers: { ...outboundAuth(this.#token, this.#levelKeys) },
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch (err) {
+      this.#logger?.warn({ err, url }, "PiGraphics upstream request failed");
+      throw Object.assign(new Error("PiGraphics upstream unavailable"), { statusCode: 502, code: "UPSTREAM_UNAVAILABLE" });
+    }
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      const message = (payload as { error?: { message?: string } }).error?.message ?? `PiGraphics returned HTTP ${res.status}`;
+      throw Object.assign(new Error(message), { statusCode: res.status, payload });
+    }
+    return {
+      body: Buffer.from(await res.arrayBuffer()),
+      contentType: res.headers.get("content-type") || "application/octet-stream"
+    };
   }
 
   uploadAsset(body: unknown) {
