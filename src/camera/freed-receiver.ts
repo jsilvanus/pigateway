@@ -26,6 +26,44 @@ export interface FreedTelemetry {
   receivedAt: string;
 }
 
+/** Fields that describe the camera's position. Timestamps and counters are left out. */
+export function freedPositionKey(t: FreedTelemetry): string {
+  return `${t.pan}|${t.tilt}|${t.roll}|${t.x}|${t.y}|${t.z}|${t.zoom}|${t.focus}`;
+}
+
+/** How long after the last change every packet is still sent, so that stationary counters see the same packets as before. */
+export const FREED_FULL_RATE_AFTER_CHANGE_MS = 250;
+
+export interface FreedEmitState {
+  key: string;
+  /** When the last packet was emitted. */
+  at: number;
+  /** When the position last changed. */
+  changedAt: number;
+}
+
+/**
+ * The camera sends FreeD many times a second, even when it is still. Subscribers get every packet
+ * for a short time after a change (so counters that count stationary packets settle as fast as
+ * before), and after that only a change or one packet per heartbeat.
+ */
+export function shouldEmitFreed(
+  last: FreedEmitState | undefined,
+  next: FreedTelemetry,
+  now: number,
+  heartbeatMs: number
+): { emit: boolean; state: FreedEmitState } {
+  const key = freedPositionKey(next);
+  if (!last) return { emit: true, state: { key, at: now, changedAt: now } };
+  const changed = last.key !== key;
+  const changedAt = changed ? now : last.changedAt;
+  const emit =
+    changed ||
+    now - changedAt < FREED_FULL_RATE_AFTER_CHANGE_MS ||
+    now - last.at >= heartbeatMs;
+  return { emit, state: { key, at: emit ? now : last.at, changedAt } };
+}
+
 export function readInt24BE(buf: Buffer, offset: number): number {
   const val = (buf[offset]! << 16) | (buf[offset + 1]! << 8) | buf[offset + 2]!;
   return val & 0x800000 ? val - 0x1000000 : val;
@@ -159,6 +197,8 @@ export class FreedUdpReceiver {
   private readonly allowedIps?: Set<string> | undefined;
   private readonly stats = { received: 0, decoded: 0, droppedNotAllowed: 0, invalid: 0, lastSource: null as string | null, lastBytes: null as number | null };
   private readonly telemetryByCamId = new Map<number, FreedTelemetry>();
+  private readonly lastEmitted = new Map<number, FreedEmitState>();
+  private readonly heartbeatMs = Math.max(0, Number(process.env.PIGATEWAY_FREED_HEARTBEAT_MS ?? 1000) || 1000);
   private socket: dgram.Socket | null = null;
 
   constructor(options: FreedUdpReceiverOptions) {
@@ -232,10 +272,15 @@ export class FreedUdpReceiver {
         }
       }
 
-      this.options.eventBroker?.emit({
-        type: "freed",
-        data: telemetry
-      });
+      const now = Date.now();
+      const decision = shouldEmitFreed(this.lastEmitted.get(telemetry.camId), telemetry, now, this.heartbeatMs);
+      this.lastEmitted.set(telemetry.camId, decision.state);
+      if (decision.emit) {
+        this.options.eventBroker?.emit({
+          type: "freed",
+          data: telemetry
+        });
+      }
     });
 
     socket.on("error", (err) => {

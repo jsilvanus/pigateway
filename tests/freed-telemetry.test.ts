@@ -5,7 +5,8 @@ import {
   decodeFreedPacket,
   encodeFreedPacket,
   verifyFreedChecksum,
-  FreedUdpReceiver
+  FreedUdpReceiver,
+  shouldEmitFreed
 } from "../src/camera/freed-receiver.js";
 import { GatewayEventBroker } from "../src/events.js";
 
@@ -139,4 +140,51 @@ test("FreedUdpReceiver forwards datagrams to configured forward targets", async 
   assert.ok(decoded);
   assert.equal(decoded.camId, 1);
   assert.equal(decoded.pan, -15.5);
+});
+
+const pose = { camId: 1, pan: 10, tilt: 2, roll: 0, x: 1, y: 2, z: 3, zoom: 100, focus: 5, receivedAt: "t" };
+const poseKey = "10|2|0|1|2|3|100|5";
+
+test("FreeD on a moving camera: every packet is emitted", () => {
+  let st = shouldEmitFreed(undefined, pose, 0, 1000).state;
+  for (let t = 15; t <= 240; t += 15) {
+    const moved = t < 100 ? { ...pose, pan: 10 + t / 100 } : pose;
+    const d = shouldEmitFreed(st, moved, t, 1000);
+    assert.equal(d.emit, true, `packet at ${t} ms`);
+    st = d.state;
+  }
+});
+
+test("FreeD after a move stops: full rate for 250 ms, then only the heartbeat", () => {
+  // The last change at t=100; packets at 64 Hz after it.
+  let st = { key: poseKey, at: 100, changedAt: 100 };
+  const emitted: number[] = [];
+  for (let t = 115; t <= 1500; t += 15) {
+    const d = shouldEmitFreed(st, pose, t, 1000);
+    if (d.emit) emitted.push(t);
+    st = d.state;
+  }
+  // Every packet within 250 ms of the change goes out (115 .. 340), so three stationary packets
+  // are seen in about 45 ms, as before.
+  for (let t = 115; t < 350; t += 15) assert.ok(emitted.includes(t), `stationary packet at ${t} ms`);
+  // After that, one per heartbeat (1 s), not every packet.
+  const late = emitted.filter((t) => t >= 350);
+  assert.ok(late.length > 0 && late.length <= 2, `late packets: ${late}`);
+});
+
+test("FreeD: a still camera sends a heartbeat, not every packet", () => {
+  // Well after the start-up burst: between 1 s and 2 s of a still camera, only heartbeats go out.
+  let st = shouldEmitFreed(undefined, pose, 0, 1000).state;
+  let count = 0;
+  for (let t = 1; t <= 2000; t += 15) {
+    const d = shouldEmitFreed(st, pose, t, 1000);
+    if (d.emit && t >= 1000) count++;
+    st = d.state;
+  }
+  assert.ok(count <= 2, `emitted ${count} packets in 1 s while still`);
+});
+
+test("FreeD: tiny changes count as changes", () => {
+  const last = { key: poseKey, at: 0, changedAt: 0 };
+  assert.equal(shouldEmitFreed(last, { ...pose, pan: 10.001 }, 5000, 1000).emit, true);
 });
