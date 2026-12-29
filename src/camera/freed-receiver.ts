@@ -26,6 +26,26 @@ export interface FreedTelemetry {
   receivedAt: string;
 }
 
+/** Fields that describe the camera's position. Timestamps and counters are left out. */
+export function freedPositionKey(t: FreedTelemetry): string {
+  return `${t.pan}|${t.tilt}|${t.roll}|${t.x}|${t.y}|${t.z}|${t.zoom}|${t.focus}`;
+}
+
+/**
+ * The camera sends FreeD many times a second, even when it is still. Subscribers only need a
+ * change, plus a slow heartbeat so that they can tell the camera is still there.
+ */
+export function shouldEmitFreed(
+  last: { key: string; at: number } | undefined,
+  next: FreedTelemetry,
+  now: number,
+  heartbeatMs: number
+): boolean {
+  if (!last) return true;
+  if (now - last.at >= heartbeatMs) return true;
+  return last.key !== freedPositionKey(next);
+}
+
 export function readInt24BE(buf: Buffer, offset: number): number {
   const val = (buf[offset]! << 16) | (buf[offset + 1]! << 8) | buf[offset + 2]!;
   return val & 0x800000 ? val - 0x1000000 : val;
@@ -159,6 +179,8 @@ export class FreedUdpReceiver {
   private readonly allowedIps?: Set<string> | undefined;
   private readonly stats = { received: 0, decoded: 0, droppedNotAllowed: 0, invalid: 0, lastSource: null as string | null, lastBytes: null as number | null };
   private readonly telemetryByCamId = new Map<number, FreedTelemetry>();
+  private readonly lastEmitted = new Map<number, { key: string; at: number }>();
+  private readonly heartbeatMs = Math.max(0, Number(process.env.PIGATEWAY_FREED_HEARTBEAT_MS ?? 1000) || 1000);
   private socket: dgram.Socket | null = null;
 
   constructor(options: FreedUdpReceiverOptions) {
@@ -232,10 +254,14 @@ export class FreedUdpReceiver {
         }
       }
 
-      this.options.eventBroker?.emit({
-        type: "freed",
-        data: telemetry
-      });
+      const now = Date.now();
+      if (shouldEmitFreed(this.lastEmitted.get(telemetry.camId), telemetry, now, this.heartbeatMs)) {
+        this.lastEmitted.set(telemetry.camId, { key: freedPositionKey(telemetry), at: now });
+        this.options.eventBroker?.emit({
+          type: "freed",
+          data: telemetry
+        });
+      }
     });
 
     socket.on("error", (err) => {

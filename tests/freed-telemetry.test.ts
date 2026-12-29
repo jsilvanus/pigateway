@@ -5,7 +5,8 @@ import {
   decodeFreedPacket,
   encodeFreedPacket,
   verifyFreedChecksum,
-  FreedUdpReceiver
+  FreedUdpReceiver,
+  shouldEmitFreed
 } from "../src/camera/freed-receiver.js";
 import { GatewayEventBroker } from "../src/events.js";
 
@@ -139,4 +140,16 @@ test("FreedUdpReceiver forwards datagrams to configured forward targets", async 
   assert.ok(decoded);
   assert.equal(decoded.camId, 1);
   assert.equal(decoded.pan, -15.5);
+});
+
+const pose = { camId: 1, pan: 10, tilt: 2, roll: 0, x: 1, y: 2, z: 3, zoom: 100, focus: 5, receivedAt: "t" };
+
+test("FreeD is emitted on change and on a heartbeat, not for every unchanged packet", () => {
+  const first = shouldEmitFreed(undefined, pose, 1000, 1000);
+  assert.equal(first, true);
+  const last = { key: "10|2|0|1|2|3|100|5", at: 1000 };
+  assert.equal(shouldEmitFreed(last, { ...pose, receivedAt: "later" }, 1100, 1000), false, "same position, timestamp ignored");
+  assert.equal(shouldEmitFreed(last, { ...pose, pan: 10.5 }, 1100, 1000), true, "pan changed");
+  assert.equal(shouldEmitFreed(last, { ...pose, zoom: 101 }, 1100, 1000), true, "zoom changed");
+  assert.equal(shouldEmitFreed(last, pose, 2000, 1000), true, "heartbeat after 1 s");
 });
