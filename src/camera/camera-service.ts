@@ -3,6 +3,7 @@ import type { GatewayEventBroker } from "../events.js";
 import {
   type CameraAdapter,
   type CameraSnapshot,
+  CameraCgiError,
   type FocusMode,
   type FreedState,
   type FreedTarget,
@@ -46,8 +47,11 @@ export class CameraService {
   private readonly cameras = new Map<string, CameraAdapter>();
   private readonly eventBroker?: GatewayEventBroker | undefined;
   private readonly logger?: FastifyBaseLogger | undefined;
+  /** In production a camera with no real link must refuse stream commands rather than answer as if it ran them. */
+  private readonly production: boolean;
 
   constructor(options: CameraServiceOptions) {
+    this.production = options.mode === "production";
     this.eventBroker = options.eventBroker;
     this.logger = options.logger;
 
@@ -97,7 +101,9 @@ export class CameraService {
       this.cameras.set("cam1", new SimulatedCameraAdapter("cam1", cam1Label));
     }
 
-    if (options.mode === "production" && options.cam2Host) {
+    if (options.picamApiUrl) {
+      // cam2 is already the picam adapter above; do not replace it with a simulated one.
+    } else if (options.mode === "production" && options.cam2Host) {
       this.cameras.set(
         "cam2",
         new UdpViscaCameraAdapter({
@@ -379,11 +385,19 @@ export class CameraService {
     return snapshot;
   }
 
+  /** A simulated adapter would answer a start or stop without sending anything, so production refuses it. */
+  private assertHasStreamLink(id: string, cam: CameraAdapter): void {
+    if (this.production && cam instanceof SimulatedCameraAdapter) {
+      throw new CameraCgiError(`Camera '${id}' has no link to the camera in production; the command was not sent`, "unreachable");
+    }
+  }
+
   async startStream(id: string): Promise<{ snapshot: CameraSnapshot; streamUrl: string | null }> {
     const cam = this.cameras.get(id);
     if (!cam) {
       throw new Error(`Camera '${id}' not found`);
     }
+    this.assertHasStreamLink(id, cam);
 
     const streamUrl = await cam.startStream();
     const snapshot = cam.getSnapshot();
@@ -405,6 +419,7 @@ export class CameraService {
     if (!cam) {
       throw new Error(`Camera '${id}' not found`);
     }
+    this.assertHasStreamLink(id, cam);
 
     await cam.stopStream();
     const snapshot = cam.getSnapshot();
