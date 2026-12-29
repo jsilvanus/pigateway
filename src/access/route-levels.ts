@@ -188,6 +188,7 @@ export const ROUTE_LEVELS: readonly RouteLevelRule[] = [
   R("POST", "/api/v1/perception/feeds/setup", "setup"),
   R("POST", "/api/v1/perception/feeds/start", "setup"),
   R("POST", "/api/v1/perception/feeds/stop", "setup"),
+  R("PUT", "/api/v1/perception/settings", "setup"),
   R("POST", "/api/v1/perception/*", "operate"),
 
   // Spatial model and detection areas.
@@ -311,6 +312,7 @@ export const ROUTE_LEVELS: readonly RouteLevelRule[] = [
   R("GET", "/api/v1/outputs/rtsp", "view"),
   R("GET", "/api/v1/perception/feeds", "view"),
   R("GET", "/api/v1/perception/pusher", "view"),
+  R("GET", "/api/v1/perception/settings", "view"),
   R("GET", "/api/v1/perception/screen-tracks", "view"),
   R("GET", "/api/v1/perception/streams", "view"),
   R("GET", "/api/v1/perception/telemetry/udp", "view"),
