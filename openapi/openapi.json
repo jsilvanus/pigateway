@@ -2075,6 +2075,190 @@
         }
       }
     },
+    "/api/v1/cameras/{cameraId}/stream/state": {
+      "get": {
+        "operationId": "getCameraStreamState",
+        "tags": [
+          "Cameras"
+        ],
+        "summary": "Read the stream state from the camera, with picam's stop and FreeD intent",
+        "description": "Reads the camera's own RTMP state now (streaming, stopped, failed or unknown). userStopped is true when someone pressed stop and nobody has pressed start since; keep-streams then leaves the camera alone. freedOn is the last FreeD state set through picam, or null.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cameraId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CameraId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cameraId": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "streaming",
+                        "stopped",
+                        "failed",
+                        "unknown"
+                      ]
+                    },
+                    "streaming": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "userStopped": {
+                      "type": "boolean"
+                    },
+                    "freedOn": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "The camera CGI did not answer or rejected the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{cameraId}/freed/on": {
+      "post": {
+        "operationId": "setCameraFreedOn",
+        "tags": [
+          "Cameras"
+        ],
+        "summary": "Turn FreeD on as its own command",
+        "description": "Switches FreeD on or off and reads it back. Does not start or stop the RTMP push. Switching on needs PICAM_FREED_TARGET to be set on picam (409 otherwise).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cameraId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CameraId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FreeD state after the switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraFreedResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FreeD on needs a configured target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "The camera CGI did not answer or rejected the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{cameraId}/freed/off": {
+      "post": {
+        "operationId": "setCameraFreedOff",
+        "tags": [
+          "Cameras"
+        ],
+        "summary": "Turn FreeD off as its own command",
+        "description": "Switches FreeD on or off and reads it back. Does not start or stop the RTMP push. Switching on needs PICAM_FREED_TARGET to be set on picam (409 otherwise).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cameraId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CameraId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FreeD state after the switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraFreedResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FreeD on needs a configured target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "The camera CGI did not answer or rejected the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cameras/{cameraId}/freed": {
       "get": {
         "operationId": "getCameraFreed",
