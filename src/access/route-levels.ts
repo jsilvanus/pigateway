@@ -131,6 +131,7 @@ export const ROUTE_LEVELS: readonly RouteLevelRule[] = [
 
   // Camera and projector control.
   R("GET", "/api/v1/cameras/:cameraId/freed", "view"),
+  R("GET", "/api/v1/cameras/:cameraId/stream/state", "view"),
   R("POST", "/api/v1/cameras/:cameraId/freed", "operate"),
   R("POST", "/api/v1/cameras/:cameraId/power", "setup"),
   R("POST", "/api/v1/cameras/:cameraId/power-cycle", "setup"),

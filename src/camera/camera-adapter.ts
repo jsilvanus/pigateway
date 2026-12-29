@@ -73,6 +73,15 @@ export interface FreedState {
   port: number | null;
 }
 
+/** picam's stream state: what the camera reports now, plus the stop and FreeD intent picam keeps. */
+export interface StreamStateReply {
+  cameraId: string;
+  state: string;
+  streaming: boolean | null;
+  userStopped: boolean;
+  freedOn: boolean | null;
+}
+
 export interface FreedTarget {
   camId: number;
   addr: string;
@@ -96,6 +105,10 @@ export interface CameraAdapter {
   getFreed(): Promise<FreedState>;
   /** Sets the FreeD target (when given) and turns FreeD output on or off. Returns the state read back. */
   setFreed(enabled: boolean, target?: FreedTarget): Promise<FreedState>;
+  /** Stream state read from the camera, with picam's stop and FreeD intent. Only picam-backed adapters have it. */
+  getStreamState?(): Promise<StreamStateReply>;
+  /** FreeD on or off as its own command. Only picam-backed adapters have it. */
+  switchFreed?(enabled: boolean): Promise<FreedState>;
   /** On: AF to MF, near limit to the closest distance, focus driven near. Off: back to AF. */
   setPrivacyBlur(enabled: boolean): Promise<void>;
   /** Plain VISCA CAM_Focus auto (AF) or manual (MF). */

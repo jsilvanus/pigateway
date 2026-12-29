@@ -7,7 +7,8 @@ import type {
   FocusMode,
   FreedState,
   FreedTarget,
-  SmartFrameState
+  SmartFrameState,
+  StreamStateReply
 } from "./camera-adapter.js";
 import type { PanTiltDirection, SmartFrameMode, ZoomAction } from "./visca-protocol.js";
 
@@ -180,6 +181,17 @@ export class HttpPicamCameraAdapter implements CameraAdapter {
 
   async getFreed(): Promise<FreedState> {
     return this.request<FreedState>(`/api/v1/cameras/${this.id}/freed`, "GET");
+  }
+
+  /** The stream as the camera reports it now, with picam's remembered stop and FreeD intent. */
+  async getStreamState(): Promise<StreamStateReply> {
+    return this.request<StreamStateReply>(`/api/v1/cameras/${this.id}/stream/state`, "GET");
+  }
+
+  /** FreeD on or off as its own command; picam uses its configured target when switching on. */
+  async switchFreed(enabled: boolean): Promise<FreedState> {
+    const res = await this.request<{ freed: FreedState }>(`/api/v1/cameras/${this.id}/freed/${enabled ? "on" : "off"}`, "POST");
+    return res.freed;
   }
 
   async setFreed(enabled: boolean, target?: FreedTarget): Promise<FreedState> {
