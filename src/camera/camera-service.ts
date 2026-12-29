@@ -6,6 +6,7 @@ import {
   type FocusMode,
   type FreedState,
   type FreedTarget,
+  type StreamStateReply,
   SimulatedCameraAdapter,
   UdpViscaCameraAdapter
 } from "./camera-adapter.js";
@@ -293,6 +294,27 @@ export class CameraService {
       throw new Error(`Camera '${id}' not found`);
     }
     return cam.getFreed();
+  }
+
+  async getStreamState(id: string): Promise<StreamStateReply> {
+    const cam = this.cameras.get(id);
+    if (!cam) {
+      throw new Error(`Camera '${id}' not found`);
+    }
+    if (!cam.getStreamState) throw new Error(`Camera '${id}' has no stream state`);
+    return cam.getStreamState();
+  }
+
+  /** FreeD on or off as its own command. Does not start or stop the RTMP push. */
+  async switchFreed(id: string, enabled: boolean): Promise<FreedState> {
+    const cam = this.cameras.get(id);
+    if (!cam) {
+      throw new Error(`Camera '${id}' not found`);
+    }
+    if (!cam.switchFreed) throw new Error(`Camera '${id}' has no FreeD switch`);
+    const freed = await cam.switchFreed(enabled);
+    this.eventBroker?.emit({ type: "camera", data: { id, action: `freed:${enabled ? "on" : "off"}` } });
+    return freed;
   }
 
   async setFreed(id: string, enabled: boolean, target?: FreedTarget): Promise<FreedState> {

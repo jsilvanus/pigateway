@@ -106,6 +106,9 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/youtube/broadcasts/stop/request", module: "pitube" },
   { method: "POST", path: "/api/v1/cameras/:cameraId/stream/start", module: "picam" },
   { method: "POST", path: "/api/v1/cameras/:cameraId/stream/stop", module: "picam" },
+  { method: "GET", path: "/api/v1/cameras/:cameraId/stream/state", module: "picam" },
+  { method: "POST", path: "/api/v1/cameras/:cameraId/freed/on", module: "picam" },
+  { method: "POST", path: "/api/v1/cameras/:cameraId/freed/off", module: "picam" },
   // picontrol Outputs, Cameras, Pipeline tabs: status, effects, cameras, ATEM, encoder start/stop
   { method: "GET", path: "/api/v1/effects", module: "pimatrix" },
   { method: "GET", path: "/api/v1/outputs/rtsp", module: "pimatrix" },

@@ -281,6 +281,37 @@ export function registerCameraRoutes(app: FastifyInstance, cameraService: Camera
     });
   });
 
+  app.get<{ Params: { cameraId: string } }>("/api/v1/cameras/:cameraId/stream/state", async (request, reply) => {
+    if (!cameraService.get(request.params.cameraId)) {
+      return reply.code(404).send({
+        error: { code: "CAMERA_NOT_FOUND", message: `Unknown camera ID: ${request.params.cameraId}` }
+      });
+    }
+    try {
+      const state = await cameraService.getStreamState(request.params.cameraId);
+      return reply.code(200).send(state);
+    } catch (err) {
+      return sendCameraCgiError(reply, err);
+    }
+  });
+
+  // FreeD on and off as their own commands (operate, like the RTMP commands). They do not start or stop the push.
+  for (const [suffix, enabled] of [["on", true], ["off", false]] as const) {
+    app.post<{ Params: { cameraId: string } }>(`/api/v1/cameras/:cameraId/freed/${suffix}`, async (request, reply) => {
+      if (!cameraService.get(request.params.cameraId)) {
+        return reply.code(404).send({
+          error: { code: "CAMERA_NOT_FOUND", message: `Unknown camera ID: ${request.params.cameraId}` }
+        });
+      }
+      try {
+        const freed = await cameraService.switchFreed(request.params.cameraId, enabled);
+        return reply.code(200).send({ cameraId: request.params.cameraId, freed });
+      } catch (err) {
+        return sendCameraCgiError(reply, err);
+      }
+    });
+  }
+
   app.get<{ Params: { cameraId: string } }>("/api/v1/cameras/:cameraId/freed", async (request, reply) => {
     if (!cameraService.get(request.params.cameraId)) {
       return reply.code(404).send({
