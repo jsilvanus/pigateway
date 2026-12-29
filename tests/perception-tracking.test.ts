@@ -377,3 +377,25 @@ test("perception feed proxy routes forward to PiPerceptionClient", async () => {
 
   await app.close();
 });
+
+test("perception settings are proxied", async () => {
+  const app = Fastify();
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
+    calls.push({
+      method: init?.method ?? "GET",
+      path: new URL(String(input)).pathname,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    return new Response(JSON.stringify({ placement: "operator-pc" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  registerPerceptionRoutes(app, { client: new PiPerceptionClient({ baseUrl: "http://127.0.0.1:3202", fetchFn: fakeFetch }) });
+
+  const got = await app.inject({ method: "GET", url: "/api/v1/perception/settings" });
+  assert.equal(got.json().placement, "operator-pc");
+  const put = await app.inject({ method: "PUT", url: "/api/v1/perception/settings", payload: { placement: "operator-pc-or-pi" } });
+  assert.equal(put.statusCode, 200);
+  assert.deepEqual(calls.map((c) => [c.method, c.path]), [["GET", "/api/v1/settings"], ["PUT", "/api/v1/settings"]]);
+  assert.deepEqual(calls[1]!.body, { placement: "operator-pc-or-pi" });
+  await app.close();
+});

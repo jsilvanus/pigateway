@@ -24,6 +24,15 @@ export function registerPerceptionRoutes(
     }
   };
 
+  // Settings: where detection runs, and pause while moving
+  app.get("/api/v1/perception/settings", async (_request, reply) => {
+    return handle(() => client.getSettings(), reply);
+  });
+
+  app.put("/api/v1/perception/settings", async (request, reply) => {
+    return handle(() => client.putSettings(request.body), reply);
+  });
+
   // Streams
   app.get("/api/v1/perception/streams", async (_request, reply) => {
     return handle(() => client.getStreams(), reply);

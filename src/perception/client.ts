@@ -30,7 +30,7 @@ export class PiPerceptionClient {
   }
 
   async request<T = unknown>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body?: unknown,
     timeoutMs = 10000
@@ -76,6 +76,15 @@ export class PiPerceptionClient {
     return payload as T;
   }
 
+  async getSettings(): Promise<unknown> {
+    return this.request("GET", "/api/v1/settings");
+  }
+
+  async putSettings(body: unknown): Promise<unknown> {
+    // Changing the placement moves running feeds, which waits for each job to be placed.
+    return this.request("PUT", "/api/v1/settings", body, 30000);
+  }
+
   async getStreams(): Promise<unknown> {
     return this.request("GET", "/api/v1/streams");
   }
@@ -118,7 +127,8 @@ export class PiPerceptionClient {
   }
 
   async startFeed(cameraId: string): Promise<unknown> {
-    return this.request("POST", `/api/v1/feeds/${encodeURIComponent(cameraId)}/start`);
+    // piperception waits up to 10 s for a worker to take the job before it answers "waiting".
+    return this.request("POST", `/api/v1/feeds/${encodeURIComponent(cameraId)}/start`, undefined, 20000);
   }
 
   async stopFeed(cameraId: string): Promise<unknown> {

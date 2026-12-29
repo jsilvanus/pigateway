@@ -379,7 +379,12 @@ export const UI_ROUTES: readonly UiRouteRule[] = [
   { method: "POST", path: "/api/v1/timers/runs/:runId/cancel", module: "pitimer" },
   { method: "GET", path: "/api/v1/timers/runs", module: "pitimer" },
 
-  // piperception
+  // piperception. A camera's Detect button is operate; where detection runs is setup.
+  { method: "GET", path: "/api/v1/perception/settings", module: "piperception" },
+  { method: "PUT", path: "/api/v1/perception/settings", module: "piperception", setup: true },
+  { method: "GET", path: "/api/v1/perception/feeds", module: "piperception" },
+  { method: "POST", path: "/api/v1/perception/feeds/:cameraId/start", module: "piperception" },
+  { method: "POST", path: "/api/v1/perception/feeds/:cameraId/stop", module: "piperception" },
   { method: "GET", path: "/api/v1/perception/streams", module: "piperception" },
   { method: "POST", path: "/api/v1/perception/streams", module: "piperception", setup: true },
   { method: "POST", path: "/api/v1/perception/streams/:cameraId/start", module: "piperception", setup: true },

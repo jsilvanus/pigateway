@@ -6897,6 +6897,68 @@
         }
       }
     },
+    "/api/v1/perception/settings": {
+      "get": {
+        "operationId": "getPerceptionSettings",
+        "tags": [
+          "Perception"
+        ],
+        "summary": "Person detection settings (placement, pause while moving)",
+        "responses": {
+          "200": {
+            "description": "Settings, with detectWorkerAvailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putPerceptionSettings",
+        "tags": [
+          "Perception"
+        ],
+        "summary": "Change where person detection runs, or pause while moving",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "placement": {
+                    "type": "string",
+                    "enum": [
+                      "operator-pc",
+                      "operator-pc-or-pi"
+                    ]
+                  },
+                  "pauseWhileMoving": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings, with detectWorkerAvailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/perception/pusher": {
       "get": {
         "operationId": "getPerceptionPusher",
