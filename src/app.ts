@@ -95,6 +95,19 @@ import { ScreenTrackingUdpReceiver } from "./perception/tracking-receiver.js";
 import { PiSpaceClient } from "./spatial/client.js";
 import { OidcVerifier } from "./auth/oidc.js";
 
+// One event is written to every SSE subscriber, so its JSON is built once and reused.
+// Keyed by the data object: the broker passes the same object to each subscriber.
+const serializedEventData = new WeakMap<object, string>();
+function serializeEventData(data: unknown): string {
+  if (typeof data !== "object" || data === null) return JSON.stringify(data);
+  let json = serializedEventData.get(data);
+  if (json === undefined) {
+    json = JSON.stringify(data);
+    serializedEventData.set(data, json);
+  }
+  return json;
+}
+
 export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVerifier } = {}): FastifyInstance {
   // Recent lines are kept for GET /api/v1/logs; stdout (journald) still gets every line.
   const logTail = new LogTail({ size: Number(process.env.PIGATEWAY_LOG_TAIL_LINES) || undefined });
@@ -1092,7 +1105,7 @@ export function buildApp(config: AppConfig, overrides: { oidcVerifier?: OidcVeri
             ? `id: ${translationId(event.data)}\n`
             : "";
       try {
-        reply.raw.write(`${id}event: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`);
+        reply.raw.write(`${id}event: ${event.type}\ndata: ${serializeEventData(event.data)}\n\n`);
       } catch {
         // socket closed
       }
