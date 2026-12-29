@@ -284,6 +284,7 @@ export const ROUTE_LEVELS: readonly RouteLevelRule[] = [
   R("GET", "/api/v1/graphics/active", "view"),
   R("GET", "/api/v1/graphics/assets", "view"),
   R("GET", "/api/v1/graphics/assets/:id", "view"),
+  R("GET", "/api/v1/graphics/assets/:id/meta", "view"),
   R("GET", "/api/v1/graphics/bindings", "view"),
   R("GET", "/api/v1/graphics/stream/status", "view"),
   R("GET", "/api/v1/graphics/templates", "view"),

@@ -4692,9 +4692,9 @@
         }
       }
     },
-    "/api/v1/graphics/assets/{id}": {
+    "/api/v1/graphics/assets/{id}/meta": {
       "get": {
-        "operationId": "getGraphicsAsset",
+        "operationId": "getGraphicsAssetMeta",
         "tags": [
           "PiGraphics"
         ],
@@ -4712,6 +4712,41 @@
         "responses": {
           "200": {
             "description": "Asset details"
+          }
+        }
+      }
+    },
+    "/api/v1/graphics/assets/{id}": {
+      "get": {
+        "operationId": "getGraphicsAsset",
+        "tags": [
+          "PiGraphics"
+        ],
+        "summary": "Get graphics media asset file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset bytes (image), as PiGraphics stores them",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Asset not found"
           }
         }
       },
